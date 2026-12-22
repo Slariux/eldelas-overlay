@@ -4,6 +4,7 @@
   "client_secret": "TU_CLIENT_SECRET",
   "perfil_danser": "",
   "carpeta_videos": "",
+  "carpeta_salida": "",
   "congelar_inicio": false,
   "outro": true,
   "codificador": "auto"

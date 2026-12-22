@@ -11,16 +11,24 @@ from .replay import normalizar_grado
 
 
 def buscar_danser(cfg, raiz):
-    """Usa danser_dir si sirve; si no, busca danser-cli.exe junto al proyecto."""
+    """Usa danser_dir si sirve; si no, solo la carpeta danser/ del proyecto."""
     indicado = str(cfg.get("danser_dir") or "").strip()
-    if indicado and (raiz / indicado / "danser-cli.exe").exists():
-        return str((raiz / indicado).resolve())
-    for c in (raiz / "danser", raiz, raiz.parent / "danser"):
+    candidatos = []
+    if indicado:
+        ruta = Path(indicado)
+        candidatos.append(ruta if ruta.is_absolute() else raiz / ruta)
+    candidatos.append(raiz / "danser")
+    vistos = set()
+    for c in candidatos:
+        c = c.resolve()
+        if c in vistos:
+            continue
+        vistos.add(c)
         if (c / "danser-cli.exe").exists():
-            return str(c.resolve())
-    for c in raiz.rglob("danser-cli.exe"):
-        return str(c.parent.resolve())
-    raise SystemExit(f"No encuentro danser. Copia su carpeta dentro de {raiz}")
+            return str(c)
+    raise SystemExit(
+        f"No encuentro danser. Indica danser_dir en config.json o copia su carpeta en {raiz / 'danser'}"
+    )
 
 
 def buscar_programa(cfg, nombre):

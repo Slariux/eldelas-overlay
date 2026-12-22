@@ -46,7 +46,7 @@ Carpetas y archivos solo locales (no se suben al repositorio):
 
 - `config.json` — tu configuración, con `client_id` y `client_secret`
 - `danser/` — instalación de danser (`danser-cli.exe`, ajustes y credenciales propias)
-- `videos/` — videos finales exportados
+- `videos/` — videos finales exportados (u otra carpeta si configuras `carpeta_salida`)
 - `cache/` — calculadora rosu-pp; el programa la descarga sola la primera vez que hace falta
 
 ## Instalación (una sola vez)
@@ -66,15 +66,16 @@ Carpetas y archivos solo locales (no se suben al repositorio):
 ## Uso
 
 Arrastra uno o varios archivos `.osr` sobre `render.bat`.  
-El video final se guarda en `videos/Artista - Título [Dificultad].mp4` (si ya existe, añade `(2)`, `(3)`, etc.) y la copia temporal de `danser/videos` se elimina automáticamente al terminar.
+El video final se guarda en `videos/Artista - Título [Dificultad].mp4` (o en `carpeta_salida` si la indicas; si ya existe, añade `(2)`, `(3)`, etc.) y la copia temporal de `danser/videos` se elimina automáticamente al terminar.
 
 ## Opciones en `config.json`
 
 | Clave | Por defecto | Descripción |
 | :--- | :--- | :--- |
-| `danser_dir` | `""` | Ruta de `danser` (vacío = autodetectar dentro del proyecto) |
+| `danser_dir` | `""` | Ruta de `danser` (vacío = carpeta `danser/` del proyecto) |
 | `perfil_danser` | `""` | Nombre del perfil en `danser/settings` (vacío = `default`) |
 | `carpeta_videos` | `""` | Solo si cambiaste la carpeta de salida en danser |
+| `carpeta_salida` | `""` | Carpeta de los videos finales (vacío = `videos/`) |
 | `congelar_inicio` | `false` | Congela el primer fotograma durante la intro |
 | `outro` | `true` | Añade la pantalla de resultados animada al final |
 | `codificador` | `"auto"` | `"auto"` (prioriza GPU NVIDIA/AMD/Intel con respaldo CPU) o `"cpu"` |

@@ -1,5 +1,7 @@
 """Renderizado paralelo de cuadros HTML (intro y outro) con Playwright."""
 import base64
+import hashlib
+import hmac
 import io
 import os
 import re
@@ -18,6 +20,9 @@ FPS = 60
 RAIZ = Path(__file__).resolve().parent.parent
 PLANTILLAS = RAIZ / "templates"
 CACHE_ROSU = RAIZ / "cache" / "rosu"
+ROSU_TGZ = "https://registry.npmjs.org/rosu-pp-js/-/rosu-pp-js-4.0.1.tgz"
+# Integridad SHA-512 publicada por npm para rosu-pp-js 4.0.1
+ROSU_SHA512 = "yEjhglfSrDVV3aBkd61RgaMqdKbLIX3225gkHS67+IboVZwC2PCmbDl7yaBDV4CSQTtkEEhWIpwdhHTJnoVOcQ=="
 
 CALCULO_STRAINS = """([js, wasm, osu, mods]) => {
   const bytes = Uint8Array.from(atob(wasm), c => c.charCodeAt(0));
@@ -35,8 +40,11 @@ def obtener_rosu():
     """Calculadora de dificultad rosu-pp (respaldo); se descarga una sola vez en cache/rosu."""
     js, wasm = CACHE_ROSU / "rosu_pp_js.js", CACHE_ROSU / "rosu_pp_js_bg.wasm"
     if not (js.exists() and wasm.exists()):
-        r = requests.get("https://registry.npmjs.org/rosu-pp-js/-/rosu-pp-js-4.0.1.tgz", timeout=60)
+        r = requests.get(ROSU_TGZ, timeout=60)
         r.raise_for_status()
+        digest = base64.b64encode(hashlib.sha512(r.content).digest()).decode()
+        if not hmac.compare_digest(digest, ROSU_SHA512):
+            raise RuntimeError("El paquete de rosu-pp no coincide con el checksum esperado.")
         CACHE_ROSU.mkdir(parents=True, exist_ok=True)
         with tarfile.open(fileobj=io.BytesIO(r.content)) as t:
             for destino in (js, wasm):

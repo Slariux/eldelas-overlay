@@ -15,6 +15,12 @@ import requests
 from .replay import ajustar_dificultad, leer_replay, normalizar_grado, texto_mods, tiempo_relativo
 
 API = "https://osu.ppy.sh/api/v2"
+# .osz oficial: API (OAuth) y web. El .osu suelto sí es público, pero danser necesita el pack.
+OFICIAL_OSZ = (
+    "https://osu.ppy.sh/api/v2/beatmapsets/{}/download",
+    "https://osu.ppy.sh/beatmapsets/{}/download?noVideo=1",
+)
+OFICIAL_OSU = "https://osu.ppy.sh/osu/{}"
 ESPEJOS = (
     "https://catboy.best/d/{}",
     "https://api.nerinyan.moe/d/{}",
@@ -92,7 +98,35 @@ def _osu_local(songs, conjunto, md5):
     return None
 
 
-def asegurar_mapa(cfg, beatmap, md5):
+def _osz_coincide(contenido, md5):
+    with zipfile.ZipFile(io.BytesIO(contenido)) as z:
+        return any(
+            n.endswith(".osu") and hashlib.md5(z.read(n)).hexdigest() == md5
+            for n in z.namelist()
+        )
+
+
+def _bajar_osz(sesion, url, md5):
+    """Descarga un .osz y exige que algún .osu coincida con el MD5 del replay."""
+    r = _pedir(sesion, "GET", url, timeout=180)
+    r.raise_for_status()
+    if not r.content or not _osz_coincide(r.content, md5):
+        return None
+    return r.content
+
+
+def _bajar_osu_oficial(beatmap_id, md5):
+    """Descarga el .osu oficial y comprueba el MD5 del replay."""
+    sesion = requests.Session()
+    sesion.headers["User-Agent"] = USER_AGENT
+    r = _pedir(sesion, "GET", OFICIAL_OSU.format(beatmap_id), timeout=30)
+    r.raise_for_status()
+    if not r.content or hashlib.md5(r.content).hexdigest() != md5:
+        return None
+    return r.content
+
+
+def asegurar_mapa(cfg, beatmap, md5, sesion=None):
     """Si falta la versión exacta del mapa, la descarga a Songs; danser la descomprime solo."""
     songs = _carpeta_songs(cfg)
     conjunto = beatmap["beatmapset_id"]
@@ -101,22 +135,47 @@ def asegurar_mapa(cfg, beatmap, md5):
         return local
     bs = beatmap["beatmapset"]
     nombre = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", f"{conjunto} {bs['artist']} - {bs['title']}")[:120].rstrip(". ")
-    sesion = requests.Session()
-    sesion.headers["User-Agent"] = USER_AGENT
+    destino = songs / f"{nombre} (auto).osz"
+
+    oficiales = requests.Session()
+    oficiales.headers["User-Agent"] = USER_AGENT
+    print("No tienes el mapa. Descargando de osu.ppy.sh...")
+    for plantilla in OFICIAL_OSZ:
+        url = plantilla.format(conjunto)
+        cliente = sesion if (sesion is not None and "/api/v2/" in url) else oficiales
+        try:
+            contenido = _bajar_osz(cliente, url, md5)
+            if contenido:
+                destino.write_bytes(contenido)
+                print("  Mapa descargado.")
+                return _osu_local(songs, conjunto, md5)
+            print("  La descarga oficial no trajo un .osz con el MD5 del replay.")
+        except (requests.RequestException, zipfile.BadZipFile) as e:
+            print(f"  Falló: {e}")
+
+    try:
+        osu_oficial = _bajar_osu_oficial(beatmap["id"], md5)
+        if osu_oficial:
+            print("  El .osu oficial coincide; falta el pack con audio.")
+        else:
+            print("  El .osu oficial no coincide con la versión del replay.")
+    except requests.RequestException as e:
+        print(f"  Falló el .osu oficial: {e}")
+
+    espejos = requests.Session()
+    espejos.headers["User-Agent"] = USER_AGENT
     for espejo in ESPEJOS:
         url = espejo.format(conjunto)
-        print(f"No tienes el mapa. Descargando de {url.split('/')[2]}...")
+        print(f"Descargando de {url.split('/')[2]}...")
         try:
-            r = _pedir(sesion, "GET", url, timeout=180)
-            r.raise_for_status()
-            with zipfile.ZipFile(io.BytesIO(r.content)) as z:
-                if not any(n.endswith(".osu") and hashlib.md5(z.read(n)).hexdigest() == md5 for n in z.namelist()):
-                    print("  Esa copia no coincide con la versión del replay.")
-                    continue
+            contenido = _bajar_osz(espejos, url, md5)
+            if not contenido:
+                print("  Esa copia no coincide con la versión del replay.")
+                continue
         except (requests.RequestException, zipfile.BadZipFile) as e:
             print(f"  Falló: {e}")
             continue
-        (songs / f"{nombre} (auto).osz").write_bytes(r.content)
+        destino.write_bytes(contenido)
         print("  Mapa descargado.")
         return _osu_local(songs, conjunto, md5)
     raise SystemExit("No pude descargar el mapa. Bájalo desde osu! y vuelve a intentar.")
@@ -154,7 +213,7 @@ def obtener_datos(replay, cfg, sesion=None):
         raise SystemExit(f"Error {resp_u.status_code} de la API al buscar el usuario")
 
     b = pedir("GET", "/beatmaps/lookup", params={"checksum": md5})
-    osu_local = asegurar_mapa(cfg, b, md5)
+    osu_local = asegurar_mapa(cfg, b, md5, s)
     bs, st = b["beatmapset"], u["statistics"]
     estrellas = pedir(
         "POST",

@@ -13,12 +13,21 @@ from .video import aplicar_overlays
 RAIZ = Path(__file__).resolve().parent.parent
 
 
-def ruta_salida(mapa):
-    """videos/Artista - Título [Dificultad].mp4, sin sobrescribir los anteriores."""
+def carpeta_salida(cfg):
+    """Carpeta de videos finales: carpeta_salida, o videos/ si está vacía."""
+    indicada = str(cfg.get("carpeta_salida") or "").strip()
+    carpeta = Path(indicada) if indicada else RAIZ / "videos"
+    if not carpeta.is_absolute():
+        carpeta = RAIZ / carpeta
+    return carpeta
+
+
+def ruta_salida(mapa, cfg):
+    """Artista - Título [Dificultad].mp4 en la carpeta de salida, sin sobrescribir."""
     nombre = f"{mapa['artista']} - {mapa['titulo']} [{mapa['dificultad']}]"
     nombre = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", nombre)[:150].rstrip(". ")
-    carpeta = RAIZ / "videos"
-    carpeta.mkdir(exist_ok=True)
+    carpeta = carpeta_salida(cfg)
+    carpeta.mkdir(parents=True, exist_ok=True)
     salida, n = carpeta / f"{nombre}.mp4", 2
     while salida.exists():
         salida, n = carpeta / f"{nombre} ({n}).mp4", n + 1
@@ -76,7 +85,7 @@ def procesar_replay(replay, cfg, sesion=None):
         raise SystemExit(f"danser no dejó ningún video en {carpeta}")
     videos = [h for h in hechos if h.suffix.lower() == ".mp4"] or hechos
 
-    salida = ruta_salida(info["mapa"])
+    salida = ruta_salida(info["mapa"], cfg)
     try:
         info["mapa"]["fuerzas"] = capturar_curva(replay, cfg, info["mapa"])
     except Exception as e:

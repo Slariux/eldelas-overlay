@@ -1,0 +1,22 @@
+# Credenciales y configuración personal
+config.json
+
+# Binarios, caché y salidas
+danser/
+videos/
+cache/
+*.osr
+*.mp4
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Windows y danser
+*.lnk
+Thumbs.db
+Desktop.ini
+*.log
+danser/settings/overlay_*.json

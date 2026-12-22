@@ -1,39 +1,67 @@
 # eldelas_overlay
 
+[![Licencia: GPL-3.0](https://img.shields.io/badge/licencia-GPL--3.0-blue.svg)](LICENSE)
+![Python 3](https://img.shields.io/badge/python-3-blue.svg)
+![Windows](https://img.shields.io/badge/plataforma-Windows-blue.svg)
+
 Renderiza replays de **osu!standard** (`.osr`) con **danser** y les añade automáticamente una **intro** (4.3 s) y una **outro** (5.0 s) animadas al estilo de los videos de cPol.
 
-## Estructura del proyecto
+Este repositorio contiene el código, las plantillas y un ejemplo de configuración. **danser no se redistribuye aquí**: cada persona lo descarga desde su distribución oficial.
+
+## Requisitos
+
+- Windows
+- Python 3
+- osu!stable
+- [danser](https://github.com/Wieku/danser-go/releases)
+- Chromium de Playwright (lo instala `instalar.bat`)
+
+## Estructura
+
+Archivos versionados:
 
 ```text
 eldelas_overlay/
-├── render.bat            # Arrastra uno o varios .osr aquí para renderizar
-├── instalar.bat          # Instala dependencias de Python y Chromium
-├── config.json           # Tu configuración local (no compartir)
-├── config.example.json   # Plantilla de configuración
-├── requirements.txt      # Dependencias Python
+├── .gitignore
+├── LICENSE
+├── README.md
+├── config.example.json
+├── requirements.txt
+├── instalar.bat
+├── render.bat
 ├── src/
-│   ├── cli.py            # Orquestador principal
-│   ├── replay.py         # Lectura binaria de .osr y stats con mods
-│   ├── osu_api.py        # API v2 de osu!, manejo de perfiles 404 y descarga de mapas
-│   ├── danser.py         # Ejecución de danser, estrellas/PP, top plays y curva de dificultad
-│   ├── overlay.py        # Renderizado HTML paralelo (Playwright) y respaldo rosu-pp
-│   └── video.py          # Detección GPU/CPU y unión rápida por segmentos (-c copy)
-├── templates/
-│   ├── intro.html        # Diseño y animación de la intro
-│   └── outro.html        # Diseño y animación de la outro
-├── cache/
-│   └── rosu/             # Calculadora rosu-pp descargada automáticamente
-├── danser/               # Carpeta de danser (danser-cli.exe)
-└── videos/               # Videos finales exportados
+│   ├── __init__.py
+│   ├── cli.py
+│   ├── replay.py
+│   ├── osu_api.py
+│   ├── danser.py
+│   ├── overlay.py
+│   └── video.py
+└── templates/
+    ├── intro.html
+    └── outro.html
 ```
+
+Carpetas y archivos solo locales (no se suben al repositorio):
+
+- `config.json` — tu configuración, con `client_id` y `client_secret`
+- `danser/` — instalación de danser (`danser-cli.exe`, ajustes y credenciales propias)
+- `videos/` — videos finales exportados
+- `cache/` — calculadora rosu-pp; el programa la descarga sola la primera vez que hace falta
 
 ## Instalación (una sola vez)
 
-1. Instala Python desde [python.org](https://www.python.org/).
-2. Haz doble clic en `instalar.bat`.
-3. Coloca la carpeta de `danser` dentro de `eldelas_overlay\danser`.
-4. En **osu.ppy.sh > Ajustes > OAuth > Nueva aplicación OAuth**, crea una aplicación (la URL de callback puede quedar vacía).
-5. Copia `config.example.json` como `config.json` y rellena `client_id` y `client_secret`. **No compartas `config.json`.**
+1. Clona este repositorio:
+
+   ```text
+   git clone https://github.com/Slariux/eldelas-overlay.git eldelas_overlay
+   ```
+
+2. Instala Python 3 desde [python.org](https://www.python.org/).
+3. Entra en la carpeta y haz doble clic en `instalar.bat`.
+4. Descarga danser desde su [distribución oficial](https://github.com/Wieku/danser-go/releases) y coloca su contenido en `danser/` (debe quedar `danser/danser-cli.exe`).
+5. En **osu.ppy.sh > Ajustes > OAuth > Nueva aplicación OAuth**, crea una aplicación (la URL de callback puede quedar vacía).
+6. Copia `config.example.json` como `config.json` y rellena `client_id` y `client_secret`. **`config.json` no se sube al repositorio y no debes compartirlo.**
 
 ## Uso
 
@@ -52,3 +80,9 @@ El video final se guarda en `videos/Artista - Título [Dificultad].mp4` (si ya e
 | `codificador` | `"auto"` | `"auto"` (prioriza GPU NVIDIA/AMD/Intel con respaldo CPU) o `"cpu"` |
 
 Para ajustar colores, tipografía o tiempos de las animaciones, edita `templates/intro.html` y `templates/outro.html`.
+
+## Licencia
+
+Este proyecto se publica bajo la [GNU General Public License v3.0](LICENSE).
+
+danser, ffmpeg, Playwright y la API de osu! tienen sus propias licencias y condiciones. Este repositorio no incluye los binarios de danser.

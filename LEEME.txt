@@ -1,0 +1,19 @@
+INSTALAR (una sola vez)
+1. Instala Python desde python.org.
+2. Doble clic en instalar.bat.
+3. En osu.ppy.sh > Ajustes > OAuth > "Nueva aplicación OAuth", crea una
+   (la URL de callback puede quedar vacía). Copia el ID y el secreto.
+4. Abre config.json y pon el ID, el secreto y deja danser_dir vacío.
+   No compartas ese archivo.
+
+USAR
+Arrastra uno o varios replays (.osr) sobre render.bat.
+El video final queda en la carpeta videos, con el nombre del mapa.
+Pon la carpeta de danser dentro de esta (subcarpeta danser).
+
+OPCIONES
+perfil_danser    nombre de un perfil de settings de danser (vacío = default)
+carpeta_videos   solo si cambiaste la carpeta de salida en danser
+congelar_inicio  true si la intro tapa las primeras notas (la intro va en silencio)
+codificador      auto (prioriza GPU NVIDIA/AMD/Intel y usa CPU si no hay) o cpu
+Colores y tiempos: intro.html

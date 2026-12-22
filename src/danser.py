@@ -1,0 +1,154 @@
+"""Integración con danser: autodetección, render, estrellas/PP y curva de dificultad."""
+import json
+import re
+import shutil
+import struct
+import subprocess
+import time
+from pathlib import Path
+
+from .replay import normalizar_grado
+
+
+def buscar_danser(cfg, raiz):
+    """Usa danser_dir si sirve; si no, busca danser-cli.exe junto al proyecto."""
+    indicado = str(cfg.get("danser_dir") or "").strip()
+    if indicado and (raiz / indicado / "danser-cli.exe").exists():
+        return str((raiz / indicado).resolve())
+    for c in (raiz / "danser", raiz, raiz.parent / "danser"):
+        if (c / "danser-cli.exe").exists():
+            return str(c.resolve())
+    for c in raiz.rglob("danser-cli.exe"):
+        return str(c.parent.resolve())
+    raise SystemExit(f"No encuentro danser. Copia su carpeta dentro de {raiz}")
+
+
+def buscar_programa(cfg, nombre):
+    base = Path(cfg["danser_dir"])
+    for c in (base / f"{nombre}.exe", base / "ffmpeg" / f"{nombre}.exe", base / "ffmpeg" / "bin" / f"{nombre}.exe"):
+        if c.exists():
+            return str(c)
+    encontrado = shutil.which(nombre)
+    if not encontrado:
+        raise SystemExit(f"No encuentro {nombre}. Revisa danser_dir en config.json.")
+    return encontrado
+
+
+def ejecutar(orden, base):
+    """Ejecuta danser mostrando su salida y la devuelve como texto."""
+    p = subprocess.Popen(
+        orden, cwd=base, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding="utf-8", errors="replace",
+    )
+    lineas = []
+    for linea in p.stdout:
+        print(linea, end="")
+        lineas.append(linea)
+    if p.wait():
+        raise RuntimeError("danser terminó con error")
+    return "".join(lineas)
+
+
+def extraer_estrellas(log):
+    bloque = re.search(r"Stars:(.*?)SS PP:(.*?Total:\s+[\d.]+)", log, re.S)
+    if not bloque:
+        return {}
+    s = {k.lower(): float(v) for k, v in re.findall(r"(Aim|Speed|Reading|Total):\s+([\d.]+)", bloque[1])}
+    s["pp"] = float(re.search(r"Total:\s+([\d.]+)", bloque[2])[1])
+    return s
+
+
+def construir_resumen_final(info, log):
+    """Junta replay, datos de danser (grado y pp) y top plays (con puesto) para la outro."""
+    f, mapa = dict(info["play"]), info["mapa"]
+    filas = ([c.strip() for c in re.split(r"[\u2502\u2503|]", l)][1:-1] for l in log.splitlines())
+    fila = next((c for c in filas if len(c) == 13 and c[0].isdigit()), None)
+    if fila:
+        f.update(grado=normalizar_grado(fila[4]), pp=float(fila[12]))
+    else:  # respaldo aproximado
+        f.update(
+            pp=0,
+            grado=(
+                "SS" if f["acc"] == 100 else
+                "S" if f["acc"] >= 95 and not f["miss"] else
+                "A" if f["acc"] >= 90 else
+                "B" if f["acc"] >= 80 else "C"
+            ),
+        )
+    otras = [x for x in info["top"] if x["mapa_id"] != mapa.get("id")]
+    pos = sum(x["pp"] > f["pp"] for x in otras)
+    ini = max(0, min(pos - 3, len(otras) - 5))
+    sin_perfil = info["jugador"].get("sin_perfil")
+    fuera = len(info["top"]) >= 100 and pos >= len(otras)
+    actual = dict(
+        titulo=mapa["titulo"], mini=mapa["miniatura"], grado=f["grado"], pp=f["pp"],
+        mods=f["mods"], hace=f["hace"], actual=True,
+        puesto="" if sin_perfil else (">100" if fuera else f"#{pos + 1}"),
+    )
+    antes = [dict(x, puesto=f"#{idx}") for idx, x in enumerate(otras[ini:pos], ini + 1)]
+    despues = [dict(x, puesto=f"#{idx}") for idx, x in enumerate(otras[pos:ini + 5], pos + 2)]
+    f.update(
+        top=antes + [actual] + despues,
+        plata=bool({"HD", "FL"} & set(f["mods"])),
+        max_combo=mapa.get("max_combo"),
+        ss_pp=mapa.get("danser", {}).get("pp"),
+        fondo=mapa.get("fondo"),
+    )
+    return f
+
+
+def capturar_curva(replay, cfg, mapa):
+    """Captura la gráfica de dificultad de danser (blanco sobre negro) y la mide columna a columna."""
+    base = Path(cfg["danser_dir"])
+    tiempos = [
+        int(float(l.split(",")[2]))
+        for l in mapa["osu"].split("[HitObjects]")[1].split()
+        if l.count(",") >= 4
+    ]
+    perfil_base = base / "settings" / f"{cfg.get('perfil_danser') or 'default'}.json"
+    ajustes = json.loads(perfil_base.read_text(encoding="utf-8-sig"))
+    hud, campo = ajustes["Gameplay"], ajustes["Playfield"]
+    for v in hud.values():
+        if isinstance(v, dict):
+            for clave in ("Show", "Enabled"):
+                if clave in v:
+                    v[clave] = False
+    hud.update(Statistics=[], ShowWarningArrows=False)
+    blanco = {"Hue": 0, "Saturation": 0, "Value": 1}
+    hud["StrainGraph"].update(
+        Show=True, Opacity=1, XPosition=0, YPosition=0, Align="TopLeft",
+        Width=600, Height=200, BgColor=blanco, FgColor=blanco,
+    )
+    hud["StrainGraph"]["Outline"]["Show"] = False
+    campo["Background"]["Dim"] = {"Intro": 1, "Normal": 1, "Breaks": 1}
+    campo["Background"]["Triangles"]["Enabled"] = False
+    campo["SeizureWarning"]["Enabled"] = False
+
+    perfil = base / "settings" / "overlay_grafica.json"
+    nombre = f"overlay_graf_{int(time.time())}"
+    perfil.write_text(json.dumps(ajustes), encoding="utf-8")
+    try:
+        ejecutar([
+            buscar_programa(cfg, "danser-cli"), f"-replay={replay}", "-settings=overlay_grafica",
+            f"-ss={max(0.5, tiempos[0] / 1000 - 1.5):.2f}", f"-out={nombre}",
+        ], base)
+    finally:
+        perfil.unlink(missing_ok=True)
+
+    foto = base / "screenshots" / f"{nombre}.png"
+    with open(foto, "rb") as f:  # el alto está en la cabecera PNG; el ffprobe de danser no lee PNG
+        alto = struct.unpack(">II", f.read(24)[16:])[1]
+    escala = alto / 768
+    w, h = round(600 * escala), round(200 * escala)
+    import imageio_ffmpeg
+    px = subprocess.check_output([
+        imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-i", str(foto),
+        "-vf", f"crop={w}:{h}:0:0,format=gray", "-f", "rawvideo", "-",
+    ])
+    foto.unlink(missing_ok=True)
+    umbral = max(40, max(px) * 0.5)
+    v = [sum(px[y * w + x] > umbral for y in range(h)) / h for x in range(w)]
+    if max(v) < 0.15 or min(v) > 0.9:
+        raise RuntimeError("la captura no muestra la gráfica")
+    vel = 1.5 if mapa["mods_bits"] & 64 else 0.75 if mapa["mods_bits"] & 256 else 1
+    return {"total": v, "inicio": tiempos[0] / vel, "fin": tiempos[-1] / vel}

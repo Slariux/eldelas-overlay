@@ -1,0 +1,10 @@
+{
+  "danser_dir": "",
+  "client_id": "TU_CLIENT_ID",
+  "client_secret": "TU_CLIENT_SECRET",
+  "perfil_danser": "",
+  "carpeta_videos": "",
+  "congelar_inicio": false,
+  "outro": true,
+  "codificador": "auto"
+}

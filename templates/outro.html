@@ -1,0 +1,95 @@
+<!doctype html><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--h:205;--l:54%;--claro:hsl(var(--h) 62% var(--l));--brillo:hsl(var(--h) 95% 68%);--suave:hsl(var(--h) 85% 80%);--pulso:0;--giro:0deg}
+html,body{margin:0;width:1456px;height:819px;overflow:hidden;background:transparent;font:700 16px Nunito,Segoe UI,sans-serif;color:#fff}
+div,img,span.a{box-sizing:border-box}
+#fondo{position:absolute;inset:0;background:#05060a}#fondo img{width:100%;height:100%;object-fit:cover;opacity:.2;filter:blur(7px)}
+#fondo i{position:absolute;inset:0;background:radial-gradient(circle,hsl(var(--h) 60% 30%/.35),#000b 75%)}
+.a{position:absolute;white-space:nowrap}
+.caja{border:2.5px solid var(--brillo);border-radius:12px;background:linear-gradient(hsl(var(--h) 38% 17%),hsl(var(--h) 40% 23%));box-shadow:0 0 calc(8px + var(--pulso)*14px) var(--brillo)}
+#circulo{position:absolute;left:443px;top:105px;width:570px;height:570px;border-radius:50%;border:4px solid var(--brillo);z-index:2;background:#111;box-shadow:0 0 calc(24px + var(--pulso)*26px) var(--brillo)}
+#circulo img,#tinte,#anillo{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover}
+#anillo{padding:6px;background:conic-gradient(from var(--giro),#0000 0 72%,#fff 88%,#0000);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor}
+#grado{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:390px;font-weight:800;line-height:1;letter-spacing:0}
+#grado span{display:inline-flex;align-items:center;justify-content:center}
+.mod{display:inline-block;padding:4px 16px;margin:0 3px;border-radius:9px;color:#222;font-size:22px;font-weight:800;box-shadow:0 3px 10px #0008}
+.hit{display:inline-block;width:80px;padding:6px 0;margin-right:4px;text-align:center;transform:skewX(-14deg);border-radius:5px;font-size:24px;line-height:26px}
+.hit small{display:block;font-size:11px;opacity:.8}
+.et{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--suave)}
+</style>
+<div id="fondo"></div><div id="lados"></div><div id="circulo"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const num=n=>n==null?'-':Math.round(n).toLocaleString('en-US').replace(/,/g,' ');
+const lim=x=>Math.max(0,Math.min(1,x)), sale=x=>1-Math.pow(1-lim(x),3), expo=x=>x>=1?1:1-Math.pow(2,-9*lim(x));
+const COLOR={SS:'#ffd95a',S:'#ffd95a',A:'#5ee86a',B:'#4fb4ff',C:'#c77dff',D:'#ff5d6c'};
+const tono=m=>['EZ','HT','NF'].includes(m)?'#8fe08a':m==='HD'||m==='HR'||m==='FL'?'#f4d35e':'#a9a6ff';
+const borde=y=>Math.sqrt(285*285-(y-390)**2);
+async function init(d){
+  await paleta(d.mapa.muestra);
+  const j=d.jugador,f=d.final;
+  $('fondo').innerHTML=`<img src="${d.mapa.muestra||d.mapa.cover}"><i></i>`;
+  // cada elemento sale de detrás del círculo: dir 1 = izquierda, -1 = derecha
+  const pieza=(x,y,dir,ret,html,css='')=>`<div class="a" data-d="${ret}" data-x="${dir}" style="left:${x}px;top:${y}px;${css}">${html}</div>`;
+  let h=pieza(210,62,1,.7,`<img class="a" src="${j.avatar}" style="left:10px;top:9px;width:64px;height:64px;border-radius:9px">
+    <div class="a" style="left:86px;top:9px;font-size:24px;font-weight:800;width:250px;overflow:hidden;text-overflow:ellipsis">${esc(j.nombre)}${j.rank?' #'+num(j.rank):''}</div>
+    <img class="a" src="https://osu.ppy.sh/images/flags/${j.pais}.png" onerror="this.style.display='none'" style="left:86px;top:47px;width:33px;height:23px">
+    <div class="a" style="left:126px;top:47px">${j.sin_perfil?'profile unavailable':esc(j.pais)+' #'+num(j.rank_pais)}</div>`,
+    'width:350px;height:86px;border:2.5px solid var(--brillo);border-radius:12px;background:var(--claro);box-shadow:0 0 18px var(--brillo)');
+  f.top.forEach((s,i)=>{
+    const y=172+(i+(6-f.top.length)/2)*78, x=728-borde(y+33)-318;
+    h+=pieza(x,y,1,.75+i*.08,`${s.puesto?`<div class="a" style="left:-62px;top:0;width:52px;height:68px;line-height:68px;text-align:right;font-size:17px;font-weight:800;color:${s.actual?'#fff':'var(--suave)'};opacity:${s.actual?1:.9};text-shadow:${s.actual?'0 0 12px var(--brillo),0 2px 6px #000':'0 2px 6px #000'}">${esc(s.puesto)}</div>`:''}<div class="caja" style="width:302px;height:68px;${s.actual?'background:var(--claro);border-color:#fff':''}">
+      <img class="a" src="${s.mini}" style="left:7px;top:7px;width:78px;height:50px;border-radius:8px;object-fit:cover">
+      <div class="a" style="left:13px;top:8px;font-size:26px;font-weight:800;color:${COLOR[s.grado]||'#ddd'};text-shadow:0 0 6px #000">${s.grado}</div>
+      <div class="a" style="left:96px;top:7px;width:196px;overflow:hidden;text-overflow:ellipsis">${esc(s.titulo)}</div>
+      <div class="a" style="left:96px;top:36px;font-size:12px">${s.mods.map(m=>`<span style="color:${tono(m)}">${m}</span>`).join(' ')} &nbsp;${s.hace}</div>
+      <div class="a" style="right:10px;top:33px">${s.pp?num(s.pp)+'pp':'-'}</div></div>`);
+  });
+  const der=(y,ret,html)=>h+=pieza(728+borde(y+30)+26,y,-1,ret,html);
+  der(188,.75,`<div class="et">score</div><div style="font-size:36px;font-weight:800" data-n="${f.score}">0</div>`);
+  der(272,.83,`<div class="et">combo</div><div style="font-size:30px"><span data-n="${f.combo}">0</span> / ${num(f.max_combo)}x</div>`);
+  der(352,.91,`<span class="caja" style="display:inline-block;padding:3px 20px;font-size:32px;font-weight:800;background:var(--claro)">${f.pp?`<span data-n="${f.pp}">0</span>PP`:'-PP'}</span>${f.ss_pp?`<span style="font-size:18px;margin-left:12px;color:var(--suave)">SS: ${num(f.ss_pp)}</span>`:''}`);
+  der(426,.99,`<div class="et">accuracy</div><div style="font-size:30px">${f.acc.toFixed(2)}%</div>`);
+  der(506,1.07,[['300',f.n300,'#3fae6a'],['100',f.n100,'#93a93c'],['50',f.n50,'#bb5267'],['miss',f.miss,'#777b85']].map(([e,n,c])=>`<div class="hit" style="background:${c}">${num(n)}<small>${e}</small></div>`).join(''));
+  h+=pieza(0,737,0,1.5,`<span class="caja" style="display:inline-block;padding:6px 24px;border-radius:22px;font-size:18px">played ${f.hace==='now'?'just now':f.hace+' ago'}</span>`,'width:1456px;text-align:center');
+  $('lados').innerHTML=h;
+  const gHtml=f.grado.length===2?`<span><span>${f.grado[0]}</span><span style="margin-left:-20px">${f.grado[1]}</span></span>`:`<span>${f.grado}</span>`;
+  $('circulo').innerHTML=`<img src="${f.fondo}" onerror="this.onerror=null;this.src='${d.mapa.muestra||d.mapa.cover}'"><div id="tinte"></div><div id="grado">${gHtml}</div>
+    <div id="anillo"></div><div class="a" id="mods" style="left:0;width:100%;bottom:34px;text-align:center">${f.mods.map(m=>`<span class="mod" style="background:${tono(m)}">${m}</span>`).join('')}</div>`;
+  const c=f.plata&&f.grado[0]==='S'?'#e4edf5':COLOR[f.grado];
+  $('grado').style.color=c; $('grado').style.textShadow=`0 0 40px ${c},0 8px 24px #0009`;
+  $('tinte').style.background=`radial-gradient(circle,${c}33,#000a)`;
+  await Promise.all([...document.images].map(i=>i.decode().catch(()=>{})));
+  await document.fonts.ready;
+  // Centra visualmente el glifo exacto (corrige asimetrías de la fuente en SS/S/A/B/C/D)
+  const sp=$('grado').firstElementChild, ctx=document.createElement('canvas').getContext('2d');
+  ctx.font=`800 390px ${getComputedStyle($('grado')).fontFamily}`;
+  ctx.textBaseline='alphabetic';
+  const t=f.grado, m=ctx.measureText(t[0]);
+  const wT=t.length===2?m.width-20+ctx.measureText(t[1]).width:m.width;
+  const rEdge=t.length===2?m.width-20+ctx.measureText(t[1]).actualBoundingBoxRight:m.actualBoundingBoxRight;
+  const dx=wT/2-(-m.actualBoundingBoxLeft+rEdge)/2;
+  const dy=(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2-(m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2;
+  sp.style.transform=`translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)`;
+}
+// Segundos: fondo 0, círculo 0.1, laterales 0.7, rango 1.6, se mantiene hasta 5
+function render(t){
+  const st=document.documentElement.style;
+  st.setProperty('--pulso',(.5-.5*Math.cos(t*2*Math.PI/3)).toFixed(3));
+  st.setProperty('--giro',(t*75).toFixed(1)+'deg');
+  $('fondo').style.opacity=sale(t/.4);
+  const p=expo((t-.1)/.85);
+  $('circulo').style.transform=`translateY(${640*(1-p)}px) scale(${.6+.4*p})`;
+  document.querySelectorAll('[data-d]').forEach(e=>{
+    const d=+e.dataset.d, q=expo((t-d)/.7), dir=+e.dataset.x;
+    e.style.opacity=lim((t-d)/.25); e.style.transform=`translate(${dir*260*(1-q)}px,${dir?0:30*(1-q)}px)`;
+  });
+  const n=sale((t-.9)/1.2);
+  document.querySelectorAll('[data-n]').forEach(e=>e.textContent=num(e.dataset.n*n));
+  const g=sale((t-1.6)/.6);
+  $('grado').style.opacity=g; $('grado').style.transform=`scale(${1.5-.5*g})`;
+  $('tinte').style.opacity=g;
+}
+</script>

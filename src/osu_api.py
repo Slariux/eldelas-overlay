@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import time
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -20,10 +21,56 @@ ESPEJOS = (
     "https://osu.direct/api/d/{}",
 )
 USER_AGENT = "eldelas-overlay/1.0"
+REINTENTOS = (429, 500, 502, 503, 504)
 
 
-def asegurar_mapa(cfg, beatmap, md5):
-    """Si falta la versión exacta del mapa, la descarga a Songs; danser la descomprime solo."""
+def _pedir(sesion, metodo, url, **kw):
+    """Reintenta cortes de red y errores temporales; el resto se devuelve tal cual."""
+    ultimo = None
+    for intento in range(3):
+        try:
+            resp = sesion.request(metodo, url, **kw)
+        except requests.RequestException as e:
+            ultimo = e
+            if intento == 2:
+                raise
+            time.sleep(1.2 * (intento + 1))
+            continue
+        if resp.status_code in REINTENTOS and intento < 2:
+            time.sleep(1.2 * (intento + 1))
+            continue
+        return resp
+    raise ultimo
+
+
+def crear_sesion(cfg):
+    """Abre una sesión OAuth reutilizable para uno o varios replays."""
+    if not str(cfg.get("client_id") or "").strip() or not str(cfg.get("client_secret") or "").strip():
+        raise SystemExit("Faltan client_id o client_secret en config.json.")
+    s = requests.Session()
+    s.headers["User-Agent"] = USER_AGENT
+    r = _pedir(
+        s,
+        "POST",
+        "https://osu.ppy.sh/oauth/token",
+        timeout=30,
+        data={
+            "client_id": cfg["client_id"],
+            "client_secret": cfg["client_secret"],
+            "grant_type": "client_credentials",
+            "scope": "public",
+        },
+    )
+    if not r.ok:
+        raise SystemExit("La API rechazó la clave. Revisa config.json.")
+    token = r.json().get("access_token")
+    if not token:
+        raise SystemExit("La API no devolvió un token. Revisa config.json.")
+    s.headers["Authorization"] = "Bearer " + token
+    return s
+
+
+def _carpeta_songs(cfg):
     base = Path(cfg["danser_dir"])
     perfil = base / "settings" / f"{cfg.get('perfil_danser') or 'default'}.json"
     ruta = ""
@@ -34,18 +81,33 @@ def asegurar_mapa(cfg, beatmap, md5):
         raise SystemExit(
             f"No existe la carpeta Songs que usa danser: {songs}\nCorrígela en los ajustes de danser."
         )
-    conjunto = beatmap["beatmapset_id"]
+    return songs
+
+
+def _osu_local(songs, conjunto, md5):
     for carpeta in songs.glob(f"{conjunto} *"):
         for archivo in carpeta.glob("*.osu"):
             if hashlib.md5(archivo.read_bytes()).hexdigest() == md5:
-                return
+                return archivo
+    return None
+
+
+def asegurar_mapa(cfg, beatmap, md5):
+    """Si falta la versión exacta del mapa, la descarga a Songs; danser la descomprime solo."""
+    songs = _carpeta_songs(cfg)
+    conjunto = beatmap["beatmapset_id"]
+    local = _osu_local(songs, conjunto, md5)
+    if local:
+        return local
     bs = beatmap["beatmapset"]
     nombre = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", f"{conjunto} {bs['artist']} - {bs['title']}")[:120].rstrip(". ")
+    sesion = requests.Session()
+    sesion.headers["User-Agent"] = USER_AGENT
     for espejo in ESPEJOS:
         url = espejo.format(conjunto)
         print(f"No tienes el mapa. Descargando de {url.split('/')[2]}...")
         try:
-            r = requests.get(url, timeout=180, headers={"User-Agent": USER_AGENT})
+            r = _pedir(sesion, "GET", url, timeout=180)
             r.raise_for_status()
             with zipfile.ZipFile(io.BytesIO(r.content)) as z:
                 if not any(n.endswith(".osu") and hashlib.md5(z.read(n)).hexdigest() == md5 for n in z.namelist()):
@@ -56,7 +118,7 @@ def asegurar_mapa(cfg, beatmap, md5):
             continue
         (songs / f"{nombre} (auto).osz").write_bytes(r.content)
         print("  Mapa descargado.")
-        return
+        return _osu_local(songs, conjunto, md5)
     raise SystemExit("No pude descargar el mapa. Bájalo desde osu! y vuelve a intentar.")
 
 
@@ -70,30 +132,19 @@ def _avatar_sin_perfil():
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
 
 
-def obtener_datos(replay, cfg):
+def obtener_datos(replay, cfg, sesion=None):
     md5, nombre, mods, play = leer_replay(replay)
-    s = requests.Session()
-    r = s.post(
-        "https://osu.ppy.sh/oauth/token",
-        timeout=30,
-        data={
-            "client_id": cfg["client_id"],
-            "client_secret": cfg["client_secret"],
-            "grant_type": "client_credentials",
-            "scope": "public",
-        },
-    )
-    if not r.ok:
-        raise SystemExit("La API rechazó la clave. Revisa config.json.")
-    s.headers["Authorization"] = "Bearer " + r.json()["access_token"]
+    s = sesion or crear_sesion(cfg)
 
     def pedir(metodo, url, **kw):
-        resp = s.request(metodo, API + url, timeout=30, **kw)
+        resp = _pedir(s, metodo, API + url, timeout=30, **kw)
         if not resp.ok:
             raise SystemExit(f"Error {resp.status_code} de la API en {url}")
         return resp.json()
 
-    resp_u = s.get(f"{API}/users/{requests.utils.quote(nombre)}/osu", params={"key": "username"}, timeout=30)
+    resp_u = _pedir(
+        s, "GET", f"{API}/users/{requests.utils.quote(nombre)}/osu", params={"key": "username"}, timeout=30
+    )
     if resp_u.status_code == 404:  # restringido o con nombre cambiado: se sigue solo con lo del replay
         print(f"No hay perfil público de {nombre}; la intro saldrá sin sus estadísticas.")
         u = {"username": nombre, "avatar_url": _avatar_sin_perfil(), "country_code": "", "statistics": {}}
@@ -103,7 +154,7 @@ def obtener_datos(replay, cfg):
         raise SystemExit(f"Error {resp_u.status_code} de la API al buscar el usuario")
 
     b = pedir("GET", "/beatmaps/lookup", params={"checksum": md5})
-    asegurar_mapa(cfg, b, md5)
+    osu_local = asegurar_mapa(cfg, b, md5)
     bs, st = b["beatmapset"], u["statistics"]
     estrellas = pedir(
         "POST",
@@ -119,9 +170,19 @@ def obtener_datos(replay, cfg):
             etiquetas.append([i, anio])
         visto = anio
 
-    mapa_osu = requests.get(f"https://osu.ppy.sh/osu/{b['id']}", timeout=30)
-    if not mapa_osu.ok or not mapa_osu.content:
-        raise SystemExit("No pude descargar el archivo del mapa.")
+    if osu_local and osu_local.is_file():
+        osu_txt = osu_local.read_bytes().decode("utf-8-sig", "replace")
+    else:
+        mapa_osu = _pedir(
+            requests.Session(),
+            "GET",
+            f"https://osu.ppy.sh/osu/{b['id']}",
+            timeout=30,
+            headers={"User-Agent": USER_AGENT},
+        )
+        if not mapa_osu.ok or not mapa_osu.content:
+            raise SystemExit("No pude descargar el archivo del mapa.")
+        osu_txt = mapa_osu.content.decode("utf-8-sig", "replace")
 
     badges = u.get("badges") or []
     top = []
@@ -176,7 +237,7 @@ def obtener_datos(replay, cfg):
             favs=bs["favourite_count"],
             plays=bs["play_count"],
             estrellas=estrellas,
-            osu=mapa_osu.content.decode("utf-8-sig", "replace"),
+            osu=osu_txt,
             mods_bits=mods & (2 | 16 | 64 | 256 | 1024),
             mods=texto_mods(mods),
         ),

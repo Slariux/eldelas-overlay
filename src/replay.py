@@ -33,39 +33,51 @@ def normalizar_grado(g):
 
 
 def leer_replay(ruta):
-    with open(ruta, "rb") as f:
-        def num(fmt):
-            return struct.unpack(fmt, f.read(struct.calcsize(fmt)))[0]
+    try:
+        with open(ruta, "rb") as f:
+            def num(fmt):
+                datos = f.read(struct.calcsize(fmt))
+                if len(datos) < struct.calcsize(fmt):
+                    raise SystemExit("El replay está incompleto o dañado.")
+                return struct.unpack(fmt, datos)[0]
 
-        def texto():
-            if f.read(1) != b"\x0b":
-                return ""
-            largo = desp = 0
-            while True:
-                b = f.read(1)[0]
-                largo |= (b & 127) << desp
-                desp += 7
-                if b < 128:
-                    return f.read(largo).decode("utf-8")
+            def texto():
+                marca = f.read(1)
+                if marca != b"\x0b":
+                    return ""
+                largo = desp = 0
+                while True:
+                    b = f.read(1)
+                    if not b:
+                        raise SystemExit("El replay está incompleto o dañado.")
+                    largo |= (b[0] & 127) << desp
+                    desp += 7
+                    if b[0] < 128:
+                        crudo = f.read(largo)
+                        if len(crudo) < largo:
+                            raise SystemExit("El replay está incompleto o dañado.")
+                        return crudo.decode("utf-8")
 
-        if num("<B") != 0:
-            raise SystemExit("Solo sirve para osu!standard.")
-        num("<i")
-        md5 = texto()
-        jugador = texto()
-        texto()
-        n300, n100, n50, _, _, miss = (num("<H") for _ in range(6))
-        score, combo = num("<i"), num("<H")
-        num("<B")
-        mods = num("<i")
-        texto()
-        fecha = datetime(1, 1, 1, tzinfo=timezone.utc) + timedelta(microseconds=num("<q") // 10)
-        acc = 100 * (300 * n300 + 100 * n100 + 50 * n50) / max(1, 300 * (n300 + n100 + n50 + miss))
-        play = dict(
-            n300=n300, n100=n100, n50=n50, miss=miss, score=score,
-            combo=combo, acc=acc, hace=tiempo_relativo(fecha), mods=siglas_mods(mods),
-        )
-        return md5, jugador, mods, play
+            if num("<B") != 0:
+                raise SystemExit("Solo sirve para osu!standard.")
+            num("<i")
+            md5 = texto()
+            jugador = texto()
+            texto()
+            n300, n100, n50, _, _, miss = (num("<H") for _ in range(6))
+            score, combo = num("<i"), num("<H")
+            num("<B")
+            mods = num("<i")
+            texto()
+            fecha = datetime(1, 1, 1, tzinfo=timezone.utc) + timedelta(microseconds=num("<q") // 10)
+            acc = 100 * (300 * n300 + 100 * n100 + 50 * n50) / max(1, 300 * (n300 + n100 + n50 + miss))
+            play = dict(
+                n300=n300, n100=n100, n50=n50, miss=miss, score=score,
+                combo=combo, acc=acc, hace=tiempo_relativo(fecha), mods=siglas_mods(mods),
+            )
+            return md5, jugador, mods, play
+    except (OSError, struct.error, UnicodeDecodeError):
+        raise SystemExit("El replay está incompleto o dañado.")
 
 
 def ajustar_dificultad(mapa, mods):

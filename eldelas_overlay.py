@@ -7,6 +7,8 @@ import requests
 from playwright.sync_api import sync_playwright
 
 AQUI = Path(__file__).resolve().parent
+PLANTILLAS = AQUI / "templates"
+CACHE_ROSU = AQUI / "cache" / "rosu"
 DURACION, FPS, OUTRO = 4.3, 60, 5.0
 API = "https://osu.ppy.sh/api/v2"
 MODS = [(1,"NF"),(2,"EZ"),(8,"HD"),(16,"HR"),(32,"SD"),(64,"DT"),(256,"HT"),(512,"NC"),(1024,"FL")]
@@ -185,12 +187,12 @@ def programa(cfg, nombre):
 
 def rosu():
     """Calculadora de dificultad rosu-pp; se descarga solo la primera vez."""
-    carpeta = AQUI / "rosu"
+    carpeta = CACHE_ROSU
     js, wasm = carpeta / "rosu_pp_js.js", carpeta / "rosu_pp_js_bg.wasm"
     if not (js.exists() and wasm.exists()):
         r = requests.get("https://registry.npmjs.org/rosu-pp-js/-/rosu-pp-js-4.0.1.tgz", timeout=60)
         r.raise_for_status()
-        carpeta.mkdir(exist_ok=True)
+        carpeta.mkdir(parents=True, exist_ok=True)
         with tarfile.open(fileobj=io.BytesIO(r.content)) as t:
             for destino in (js, wasm):
                 destino.write_bytes(t.extractfile("package/" + destino.name).read())
@@ -258,7 +260,7 @@ def curva_danser(replay, cfg, mapa):
     import imageio_ffmpeg
     px = subprocess.check_output([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-i", str(foto),
         "-vf", f"crop={w}:{h}:0:0,format=gray", "-f", "rawvideo", "-"])
-    foto.unlink()
+    foto.unlink(missing_ok=True)
     umbral = max(40, max(px) * 0.5)
     v = [sum(px[y*w + x] > umbral for y in range(h)) / h for x in range(w)]
     if max(v) < 0.15 or min(v) > 0.9: raise RuntimeError("la captura no muestra la gráfica")
@@ -268,9 +270,9 @@ def curva_danser(replay, cfg, mapa):
 def abrir(p, ancho, pagina="intro.html"):
     nav = p.chromium.launch()
     pag = nav.new_page(viewport={"width": 1456, "height": 819}, device_scale_factor=ancho/1456)
-    pag.goto((AQUI / pagina).as_uri())
+    pag.goto((PLANTILLAS / pagina).as_uri())
     if pagina != "intro.html":  # mismos colores que la intro
-        intro = (AQUI / "intro.html").read_text(encoding="utf-8")
+        intro = (PLANTILLAS / "intro.html").read_text(encoding="utf-8")
         pag.add_script_tag(content=re.search(r"// Toma el tono.*?(?=\nlet ritmo)", intro, re.S)[0])
     return nav, pag
 
@@ -556,7 +558,9 @@ def procesar(replay, cfg):
 
 if __name__ == "__main__":
     if len(sys.argv) < 2: raise SystemExit("Arrastra uno o varios .osr sobre render.bat")
-    cfg = json.loads((AQUI / "config.json").read_text(encoding="utf-8-sig"))
+    ruta_cfg = AQUI / "config.json"
+    if not ruta_cfg.is_file(): raise SystemExit("Falta config.json. Copia config.example.json y rellena client_id y client_secret.")
+    cfg = json.loads(ruta_cfg.read_text(encoding="utf-8-sig"))
     cfg["danser_dir"] = buscar_danser(cfg)
     print("danser:", cfg["danser_dir"])
     for r in sys.argv[1:]:

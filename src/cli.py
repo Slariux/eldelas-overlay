@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from .danser import buscar_danser, buscar_programa, capturar_curva, construir_resumen_final, ejecutar, extraer_estrellas
-from .osu_api import obtener_datos
+from .osu_api import crear_sesion, obtener_datos
 from .overlay import OUTRO
 from .video import aplicar_overlays
 
@@ -25,10 +25,27 @@ def ruta_salida(mapa):
     return salida
 
 
-def procesar_replay(replay, cfg):
+def cargar_config():
+    ruta = RAIZ / "config.json"
+    if not ruta.is_file():
+        raise SystemExit("Falta config.json. Copia config.example.json y rellena client_id y client_secret.")
+    try:
+        cfg = json.loads(ruta.read_text(encoding="utf-8-sig"))
+    except json.JSONDecodeError:
+        raise SystemExit("config.json no es un JSON válido.")
+    if not isinstance(cfg, dict):
+        raise SystemExit("config.json debe ser un objeto JSON.")
+    return cfg
+
+
+def procesar_replay(replay, cfg, sesion=None):
     replay = Path(replay).resolve()
+    if not replay.is_file():
+        raise SystemExit(f"No encuentro el replay: {replay}")
+    if replay.suffix.lower() != ".osr":
+        raise SystemExit(f"Solo se aceptan archivos .osr: {replay.name}")
     print(f"\n== {replay.name}\nBuscando datos en osu!...")
-    info = obtener_datos(replay, cfg)
+    info = obtener_datos(replay, cfg, sesion)
     base = Path(cfg["danser_dir"])
     nombre = f"overlay_{int(time.time())}"
     orden = [buscar_programa(cfg, "danser-cli"), f"-replay={replay}", f"-out={nombre}"]
@@ -36,6 +53,8 @@ def procesar_replay(replay, cfg):
     temporal = base / "settings" / "overlay_render.json"
     if con_outro:
         perfil_base = base / "settings" / f"{perfil or 'default'}.json"
+        if not perfil_base.is_file():
+            raise SystemExit(f"No encuentro el perfil de danser: {perfil_base}")
         ajustes = json.loads(perfil_base.read_text(encoding="utf-8-sig"))
         ajustes["Gameplay"].update(ShowResultsScreen=True, ResultsScreenTime=OUTRO - 1)
         temporal.write_text(json.dumps(ajustes), encoding="utf-8")
@@ -55,6 +74,7 @@ def procesar_replay(replay, cfg):
     hechos = list(carpeta.glob(nombre + ".*"))
     if not hechos:
         raise SystemExit(f"danser no dejó ningún video en {carpeta}")
+    videos = [h for h in hechos if h.suffix.lower() == ".mp4"] or hechos
 
     salida = ruta_salida(info["mapa"])
     try:
@@ -64,7 +84,11 @@ def procesar_replay(replay, cfg):
     if con_outro:
         info["final"] = construir_resumen_final(info, log)
 
-    aplicar_overlays(hechos[0], info, salida, cfg)
+    try:
+        aplicar_overlays(videos[0], info, salida, cfg)
+    except Exception:
+        salida.unlink(missing_ok=True)
+        raise
     for h in hechos:
         h.unlink(missing_ok=True)
     print("Listo:", salida)
@@ -74,11 +98,18 @@ def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
     if not args:
         raise SystemExit("Arrastra uno o varios .osr sobre render.bat")
-    cfg = json.loads((RAIZ / "config.json").read_text(encoding="utf-8-sig"))
+    cfg = cargar_config()
     cfg["danser_dir"] = buscar_danser(cfg, RAIZ)
     print("danser:", cfg["danser_dir"])
     for r in args:
-        procesar_replay(r, cfg)
+        ruta = Path(r)
+        if not ruta.is_file():
+            raise SystemExit(f"No encuentro el replay: {ruta}")
+        if ruta.suffix.lower() != ".osr":
+            raise SystemExit(f"Solo se aceptan archivos .osr: {ruta.name}")
+    sesion = crear_sesion(cfg)
+    for r in args:
+        procesar_replay(r, cfg, sesion)
 
 
 if __name__ == "__main__":

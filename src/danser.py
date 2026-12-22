@@ -64,8 +64,11 @@ def construir_resumen_final(info, log):
     filas = ([c.strip() for c in re.split(r"[\u2502\u2503|]", l)][1:-1] for l in log.splitlines())
     fila = next((c for c in filas if len(c) == 13 and c[0].isdigit()), None)
     if fila:
-        f.update(grado=normalizar_grado(fila[4]), pp=float(fila[12]))
-    else:  # respaldo aproximado
+        try:
+            f.update(grado=normalizar_grado(fila[4]), pp=float(fila[12]))
+        except (TypeError, ValueError):
+            fila = None
+    if not fila:  # respaldo aproximado
         f.update(
             pp=0,
             grado=(
@@ -100,12 +103,18 @@ def construir_resumen_final(info, log):
 def capturar_curva(replay, cfg, mapa):
     """Captura la gráfica de dificultad de danser (blanco sobre negro) y la mide columna a columna."""
     base = Path(cfg["danser_dir"])
+    if "[HitObjects]" not in mapa.get("osu", ""):
+        raise RuntimeError("el archivo del mapa no tiene HitObjects")
     tiempos = [
         int(float(l.split(",")[2]))
         for l in mapa["osu"].split("[HitObjects]")[1].split()
         if l.count(",") >= 4
     ]
+    if not tiempos:
+        raise RuntimeError("el mapa no tiene hit objects")
     perfil_base = base / "settings" / f"{cfg.get('perfil_danser') or 'default'}.json"
+    if not perfil_base.is_file():
+        raise RuntimeError(f"no encuentro el perfil de danser: {perfil_base.name}")
     ajustes = json.loads(perfil_base.read_text(encoding="utf-8-sig"))
     hud, campo = ajustes["Gameplay"], ajustes["Playfield"]
     for v in hud.values():
@@ -136,19 +145,26 @@ def capturar_curva(replay, cfg, mapa):
         perfil.unlink(missing_ok=True)
 
     foto = base / "screenshots" / f"{nombre}.png"
-    with open(foto, "rb") as f:  # el alto está en la cabecera PNG; el ffprobe de danser no lee PNG
-        alto = struct.unpack(">II", f.read(24)[16:])[1]
-    escala = alto / 768
-    w, h = round(600 * escala), round(200 * escala)
-    import imageio_ffmpeg
-    px = subprocess.check_output([
-        imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-i", str(foto),
-        "-vf", f"crop={w}:{h}:0:0,format=gray", "-f", "rawvideo", "-",
-    ])
-    foto.unlink(missing_ok=True)
-    umbral = max(40, max(px) * 0.5)
-    v = [sum(px[y * w + x] > umbral for y in range(h)) / h for x in range(w)]
-    if max(v) < 0.15 or min(v) > 0.9:
-        raise RuntimeError("la captura no muestra la gráfica")
-    vel = 1.5 if mapa["mods_bits"] & 64 else 0.75 if mapa["mods_bits"] & 256 else 1
-    return {"total": v, "inicio": tiempos[0] / vel, "fin": tiempos[-1] / vel}
+    try:
+        if not foto.is_file():
+            raise RuntimeError("danser no dejó la captura de la gráfica")
+        with open(foto, "rb") as f:  # el alto está en la cabecera PNG; el ffprobe de danser no lee PNG
+            cabecera = f.read(24)
+        if len(cabecera) < 24:
+            raise RuntimeError("la captura de la gráfica está incompleta")
+        alto = struct.unpack(">II", cabecera[16:])[1]
+        escala = alto / 768
+        w, h = round(600 * escala), round(200 * escala)
+        import imageio_ffmpeg
+        px = subprocess.check_output([
+            imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-i", str(foto),
+            "-vf", f"crop={w}:{h}:0:0,format=gray", "-f", "rawvideo", "-",
+        ])
+        umbral = max(40, max(px) * 0.5)
+        v = [sum(px[y * w + x] > umbral for y in range(h)) / h for x in range(w)]
+        if max(v) < 0.15 or min(v) > 0.9:
+            raise RuntimeError("la captura no muestra la gráfica")
+        vel = 1.5 if mapa["mods_bits"] & 64 else 0.75 if mapa["mods_bits"] & 256 else 1
+        return {"total": v, "inicio": tiempos[0] / vel, "fin": tiempos[-1] / vel}
+    finally:
+        foto.unlink(missing_ok=True)

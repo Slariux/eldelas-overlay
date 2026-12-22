@@ -40,7 +40,10 @@ def obtener_rosu():
         CACHE_ROSU.mkdir(parents=True, exist_ok=True)
         with tarfile.open(fileobj=io.BytesIO(r.content)) as t:
             for destino in (js, wasm):
-                destino.write_bytes(t.extractfile("package/" + destino.name).read())
+                extraido = t.extractfile("package/" + destino.name)
+                if extraido is None:
+                    raise RuntimeError("El paquete de rosu-pp no trae la calculadora esperada.")
+                destino.write_bytes(extraido.read())
     return js.read_text(encoding="utf-8"), base64.b64encode(wasm.read_bytes()).decode()
 
 
@@ -50,7 +53,10 @@ def abrir_pagina(p, ancho, pagina="intro.html"):
     pag.goto((PLANTILLAS / pagina).as_uri())
     if pagina != "intro.html":  # reutiliza la paleta extraída de intro.html
         intro = (PLANTILLAS / "intro.html").read_text(encoding="utf-8")
-        pag.add_script_tag(content=re.search(r"// Toma el tono.*?(?=\nlet ritmo)", intro, re.S)[0])
+        paleta = re.search(r"// Toma el tono.*?(?=\nlet ritmo)", intro, re.S)
+        if not paleta:
+            raise RuntimeError("No pude reutilizar la paleta de intro.html")
+        pag.add_script_tag(content=paleta[0])
     return nav, pag
 
 

@@ -4,7 +4,7 @@
 ![Python 3](https://img.shields.io/badge/python-3-blue.svg)
 ![Windows](https://img.shields.io/badge/plataforma-Windows-blue.svg)
 
-Renderiza replays de **osu!standard** (`.osr`) con **danser** y les añade automáticamente una **intro** (4.3 s) y una **outro** (5.0 s) animadas al estilo de los videos de cPol.
+Renderiza replays de **osu!standard** (`.osr`) con **danser** y les añade automáticamente una **intro** (4.3 s) y una **outro** (5.0 s) animadas.
 
 Este repositorio contiene el código, las plantillas y un ejemplo de configuración. **danser no se redistribuye aquí**: cada persona lo descarga desde su distribución oficial.
 

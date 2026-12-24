@@ -27,6 +27,26 @@ Este repositorio contiene el código, las plantillas y un ejemplo de configuraci
 - No sobrescribe videos existentes: si la carpeta del `.osr` ya tiene un video, crea otra carpeta; si un archivo ya está, añade `(2)`, `(3)`, etc.
 - Borra el video temporal que danser deja en su carpeta de salida al terminar.
 
+## Ejemplo de la plantilla neon
+
+Así se ven la intro y la outro de `neon`. GitHub muestra el GIF y el fotograma; el video completo está en el enlace.
+
+### Intro
+
+![Intro de la plantilla neon](ejemplos/neon/intro.gif)
+
+![Fotograma de la intro neon](ejemplos/neon/intro.png)
+
+[Ver el video de la intro](ejemplos/neon/intro.mp4)
+
+### Outro
+
+![Outro de la plantilla neon](ejemplos/neon/outro.gif)
+
+![Fotograma de la outro neon](ejemplos/neon/outro.png)
+
+[Ver el video de la outro](ejemplos/neon/outro.mp4)
+
 ## Requisitos
 
 - Windows
@@ -56,10 +76,18 @@ eldelas_overlay/
 │   ├── danser.py
 │   ├── overlay.py
 │   └── video.py
-└── templates/
+├── templates/
+│   └── neon/
+│       ├── intro.html
+│       └── outro.html
+└── ejemplos/
     └── neon/
-        ├── intro.html
-        └── outro.html
+        ├── intro.mp4
+        ├── outro.mp4
+        ├── intro.gif
+        ├── outro.gif
+        ├── intro.png
+        └── outro.png
 ```
 
 Carpetas y archivos solo locales (no se suben al repositorio):

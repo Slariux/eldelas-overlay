@@ -398,13 +398,34 @@ def procesar_cola(rutas, cfg, sesion=None, vista_previa=False):
     return resultados
 
 
+def mostrar_error_ventana(error):
+    """Muestra el fallo de arranque aunque la ventana se haya abierto sin consola."""
+    if isinstance(error, SystemExit):
+        texto = error.code if isinstance(error.code, str) else "La ventana no pudo abrirse."
+    else:
+        texto = str(error).strip() or "La ventana no pudo abrirse."
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, str(texto), "eldelas overlay", 0x10)
+    except Exception:
+        sys.stderr.write(str(texto) + "\n")
+
+
 def main(argv=None):
     args = sys.argv[1:] if argv is None else list(argv)
     vista_previa = "--vista-previa" in args
     args = [a for a in args if a != "--vista-previa"]
     if not args:
-        from .ventana import abrir_ventana
-        abrir_ventana()
+        try:
+            from .ventana import abrir_ventana
+            abrir_ventana()
+        except SystemExit as e:
+            if e.code not in (None, 0):
+                mostrar_error_ventana(e)
+            raise
+        except Exception as e:
+            mostrar_error_ventana(e)
+            raise SystemExit(1)
         return
     cfg = cargar_config()
     if not vista_previa:

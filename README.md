@@ -74,6 +74,7 @@ eldelas_overlay/
 ├── render.bat
 ├── src/
 │   ├── __init__.py
+│   ├── abrir_sin_consola.py
 │   ├── cli.py
 │   ├── replay.py
 │   ├── osu_api.py
@@ -119,9 +120,9 @@ Carpetas y archivos solo locales (no se suben al repositorio):
 
 ## Uso
 
-Haz doble clic en `render.bat` para abrir la ventana. Ahí eliges la plantilla, marcas si quieres exportar la intro y la outro sueltas, y arrastras o eliges uno o varios `.osr`. Esos dos datos se guardan en `config.json` y el resto de la configuración no se toca. **Renderizar** hace el video completo. **Vista previa** genera solo la intro y la outro, sin renderizar la partida con danser.
+Haz doble clic en `render.bat` para abrir la ventana. La consola no se queda abierta. Ahí eliges la plantilla, marcas si quieres exportar la intro y la outro sueltas, y arrastras o eliges uno o varios `.osr`. Esos dos datos se guardan en `config.json` y el resto de la configuración no se toca. **Renderizar** hace el video completo. **Vista previa** genera solo la intro y la outro, sin renderizar la partida con danser. Si la ventana no puede abrirse, aparece un aviso con el error.
 
-Si arrastras uno o varios `.osr` sobre `render.bat`, el render sigue por consola, sin abrir la ventana.
+Si arrastras uno o varios `.osr` sobre `render.bat`, el render sigue por consola, sin abrir la ventana. Esa consola sí se queda visible para ver el progreso.
 
 Para cada replay, el programa crea una carpeta con el nombre del `.osr` (sin la extensión) y guarda ahí el resultado. Si esa carpeta ya existe y contiene al menos un video, no se reutiliza: se crea otra con el mismo nombre y el sufijo `(2)`, `(3)`, etc., y ahí van el video completo y, si aplica, `intro.mp4` y `outro.mp4`. Una carpeta vacía o sin videos sí se puede reutilizar. Si esa carpeta o el archivo harían que la ruta pase el límite clásico de Windows, se acorta el nombre y se conserva un texto reconocible, también al añadir el sufijo. Si dos replays distintos quedarían con el mismo nombre recortado, se añade un sufijo corto para que no se pisen.
 

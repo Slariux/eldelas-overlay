@@ -19,8 +19,8 @@ DURACION = 4.3
 OUTRO = 5.0
 FPS = 60
 
-RAIZ = Path(__file__).resolve().parent.parent
-PLANTILLAS = RAIZ / "templates"
+RAIZ = Path(__file__).resolve().parent.parent.parent
+PLANTILLAS = RAIZ / "programa" / "templates"
 PLANTILLA_POR_DEFECTO = "neon"
 CACHE_ROSU = RAIZ / "cache" / "rosu"
 ROSU_TGZ = "https://registry.npmjs.org/rosu-pp-js/-/rosu-pp-js-4.0.1.tgz"
@@ -67,7 +67,7 @@ def nombre_plantilla(cfg=None):
 
 
 def listar_plantillas():
-    """Nombres de carpetas en templates/ que tienen intro.html y outro.html."""
+    """Nombres de carpetas en programa/templates/ que tienen intro.html y outro.html."""
     if not PLANTILLAS.is_dir():
         return [PLANTILLA_POR_DEFECTO]
     nombres = []
@@ -78,7 +78,7 @@ def listar_plantillas():
 
 
 def carpeta_plantilla(nombre=None):
-    """Carpeta templates/<nombre>/ con intro.html y outro.html."""
+    """Carpeta programa/templates/<nombre>/ con intro.html y outro.html."""
     nombre = str(nombre or PLANTILLA_POR_DEFECTO).strip() or PLANTILLA_POR_DEFECTO
     if not re.fullmatch(r"[A-Za-z0-9_-]+", nombre):
         raise SystemExit(
@@ -89,7 +89,7 @@ def carpeta_plantilla(nombre=None):
     if not carpeta.is_dir() or faltan:
         raise SystemExit(
             f"No encuentro la plantilla '{nombre}'. "
-            f"Crea la carpeta templates/{nombre}/ con intro.html y outro.html, "
+            f"Crea la carpeta programa/templates/{nombre}/ con intro.html y outro.html, "
             f"o pon \"plantilla\": \"neon\" en config.json."
         )
     return carpeta

@@ -8,7 +8,7 @@ videos/*
 cache/
 *.osr
 *.mp4
-!ejemplos/**/*.mp4
+!programa/ejemplos/**/*.mp4
 
 # Python
 __pycache__/

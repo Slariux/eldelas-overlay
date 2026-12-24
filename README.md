@@ -1,6 +1,6 @@
 # eldelas overlay
 
-<img src="icono.png" alt="Icono de eldelas overlay" width="96">
+<img src="programa/recursos/icono.png" alt="Icono de eldelas overlay" width="96">
 
 [![Licencia: GPL-3.0](https://img.shields.io/badge/licencia-GPL--3.0-blue.svg)](LICENSE)
 ![Python 3](https://img.shields.io/badge/python-3-blue.svg)
@@ -18,19 +18,19 @@ Así se ven la intro y la outro de `neon` después del primer uso. GitHub muestr
 
 ### Intro
 
-![Intro de la plantilla neon](ejemplos/neon/intro.gif)
+![Intro de la plantilla neon](programa/ejemplos/neon/intro.gif)
 
-![Fotograma de la intro neon](ejemplos/neon/intro.png)
+![Fotograma de la intro neon](programa/ejemplos/neon/intro.png)
 
-[Ver el video de la intro](ejemplos/neon/intro.mp4) (MP4, H.264 + AAC)
+[Ver el video de la intro](programa/ejemplos/neon/intro.mp4) (MP4, H.264 + AAC)
 
 ### Outro
 
-![Outro de la plantilla neon](ejemplos/neon/outro.gif)
+![Outro de la plantilla neon](programa/ejemplos/neon/outro.gif)
 
-![Fotograma de la outro neon](ejemplos/neon/outro.png)
+![Fotograma de la outro neon](programa/ejemplos/neon/outro.png)
 
-[Ver el video de la outro](ejemplos/neon/outro.mp4) (MP4, H.264 + AAC)
+[Ver el video de la outro](programa/ejemplos/neon/outro.mp4) (MP4, H.264 + AAC)
 
 ## Qué necesitas
 
@@ -167,10 +167,10 @@ Estas opciones se editan en **Configuración**. También viven en `config.json`.
 | `congelar_inicio` | `false` | Congela el primer fotograma durante la intro |
 | `outro` | `true` | Añade la pantalla de resultados animada al final |
 | `exportar_intro_outro` | `false` | Además del video completo, genera `intro.mp4` y `outro.mp4` |
-| `plantilla` | `"neon"` | Nombre de la carpeta en `templates/` |
+| `plantilla` | `"neon"` | Nombre de la carpeta en `programa/templates/` |
 | `codificador` | `"auto"` | `"auto"` usa GPU si hay, si no CPU. `"cpu"` fuerza CPU |
 
-Para añadir otra plantilla, crea una carpeta dentro de `templates/` con su propio `intro.html` y `outro.html`. Cada archivo tiene que definir `init` y `render`, igual que `neon`.
+Para añadir otra plantilla, crea una carpeta dentro de `programa/templates/` con su propio `intro.html` y `outro.html`. Cada archivo tiene que definir `init` y `render`, igual que `neon`.
 
 ## Archivos del proyecto
 
@@ -182,36 +182,38 @@ eldelas_overlay/
 ├── LICENSE
 ├── README.md
 ├── config.example.json
-├── requirements.txt
 ├── instalar.bat
 ├── render.bat
-├── icono.png
-├── icono.ico
-├── src/
-│   ├── __init__.py
-│   ├── abrir_sin_consola.py
-│   ├── cli.py
-│   ├── control.py
-│   ├── replay.py
-│   ├── osu_api.py
-│   ├── danser.py
-│   ├── overlay.py
-│   ├── ventana.py
-│   └── video.py
-├── templates/
-│   └── neon/
-│       ├── intro.html
-│       └── outro.html
-├── videos/
-│   └── LEEME.txt
-└── ejemplos/
-    └── neon/
-        ├── intro.mp4
-        ├── outro.mp4
-        ├── intro.gif
-        ├── outro.gif
-        ├── intro.png
-        └── outro.png
+├── programa/
+│   ├── requirements.txt
+│   ├── src/
+│   │   ├── __init__.py
+│   │   ├── abrir_sin_consola.py
+│   │   ├── cli.py
+│   │   ├── control.py
+│   │   ├── replay.py
+│   │   ├── osu_api.py
+│   │   ├── danser.py
+│   │   ├── overlay.py
+│   │   ├── ventana.py
+│   │   └── video.py
+│   ├── templates/
+│   │   └── neon/
+│   │       ├── intro.html
+│   │       └── outro.html
+│   ├── recursos/
+│   │   ├── icono.png
+│   │   └── icono.ico
+│   └── ejemplos/
+│       └── neon/
+│           ├── intro.mp4
+│           ├── outro.mp4
+│           ├── intro.gif
+│           ├── outro.gif
+│           ├── intro.png
+│           └── outro.png
+└── videos/
+    └── LEEME.txt
 ```
 
 Esto se queda solo en tu PC y no se sube al repositorio:

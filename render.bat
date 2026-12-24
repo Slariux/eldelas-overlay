@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-set "PYTHONPATH=%~dp0"
+set "PYTHONPATH=%~dp0programa"
 
 if not "%~1"=="" goto consola
 

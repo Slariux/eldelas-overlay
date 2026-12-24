@@ -13,7 +13,7 @@ from .osu_api import crear_sesion, obtener_datos
 from .overlay import OUTRO, carpeta_plantilla, nombre_plantilla
 from .video import aplicar_overlays, exportar_vista_previa
 
-RAIZ = Path(__file__).resolve().parent.parent
+RAIZ = Path(__file__).resolve().parent.parent.parent
 # MAX_PATH clásico: 260 incluye el nulo final; la ruta usable mide como máximo 259.
 MAX_RUTA = 259
 MAX_COMPONENTE = 255

@@ -28,8 +28,8 @@ MAGENTA_OSCURO = "#8a1840"
 PELIGRO = "#ff5d6c"
 HOVER = "#3a1c30"
 FUENTE = "Segoe UI"
-ICONO_PNG = RAIZ / "icono.png"
-ICONO_ICO = RAIZ / "icono.ico"
+ICONO_PNG = RAIZ / "programa" / "recursos" / "icono.png"
+ICONO_ICO = RAIZ / "programa" / "recursos" / "icono.ico"
 
 
 def _id_app_windows():

@@ -1,6 +1,6 @@
 @echo off
 cd /d "%~dp0"
-py -m pip install -r requirements.txt
+py -m pip install -r programa\requirements.txt
 if errorlevel 1 (
   echo Fallo la instalacion de paquetes.
   pause

@@ -17,6 +17,7 @@ Este repositorio contiene el código, las plantillas y un ejemplo de configuraci
 - Captura la gráfica de dificultad de danser para la intro. Si esa captura falla, usa **rosu-pp** como respaldo (se descarga una vez en `cache/rosu`).
 - Añade una **intro** animada (4.3 s, 60 fps) con datos del jugador, del mapa, mods, estrellas y la curva de dificultad.
 - Añade una **outro** animada (5.0 s) con el resultado de la partida: grado, PP, combo, precisión, mods y top plays. Se puede desactivar.
+- Usa la plantilla de diseño `neon` por defecto. Se puede elegir otra con `plantilla`.
 - Puede congelar el primer fotograma del gameplay mientras dura la intro (`congelar_inicio`).
 - Codifica con GPU NVIDIA, AMD o Intel cuando está disponible, y usa CPU si no (`codificador`).
 - Une intro, gameplay y outro recodificando solo los extremos cuando el video lo permite, para no recodificar el centro.
@@ -56,8 +57,9 @@ eldelas_overlay/
 │   ├── overlay.py
 │   └── video.py
 └── templates/
-    ├── intro.html
-    └── outro.html
+    └── neon/
+        ├── intro.html
+        └── outro.html
 ```
 
 Carpetas y archivos solo locales (no se suben al repositorio):
@@ -107,9 +109,12 @@ Si configuras `carpeta_salida`, esa ruta es la carpeta padre y dentro se crea la
 | `congelar_inicio` | `false` | Congela el primer fotograma durante la intro |
 | `outro` | `true` | Añade la pantalla de resultados animada al final |
 | `exportar_intro_outro` | `false` | Además del video completo, genera `intro.mp4` y `outro.mp4` sueltos en la misma carpeta de ese render |
+| `plantilla` | `"neon"` | Nombre de la carpeta en `templates/` con el diseño de la intro y la outro. Si falta la clave, se usa `neon` |
 | `codificador` | `"auto"` | `"auto"` (prioriza GPU NVIDIA/AMD/Intel con respaldo CPU) o `"cpu"` |
 
-Para ajustar colores, tipografía o tiempos de las animaciones, edita `templates/intro.html` y `templates/outro.html`.
+La plantilla actual es `neon`: sus archivos están en `templates/neon/intro.html` y `templates/neon/outro.html`. Para ajustar colores, tipografía o tiempos de ese diseño, edita esos dos archivos.
+
+Para añadir otra plantilla, crea una carpeta nueva dentro de `templates/` con su propio `intro.html` y `outro.html`, y pon el nombre de esa carpeta en `plantilla`. Por ejemplo, `templates/otra/intro.html` y `templates/otra/outro.html` se usan con `"plantilla": "otra"`. Cada archivo tiene que definir `init` y `render`, igual que `neon`. Si el nombre no existe o le falta alguno de los dos archivos, el programa se detiene y lo indica.
 
 ## Licencia
 

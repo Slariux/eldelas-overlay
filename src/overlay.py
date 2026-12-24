@@ -19,6 +19,7 @@ FPS = 60
 
 RAIZ = Path(__file__).resolve().parent.parent
 PLANTILLAS = RAIZ / "templates"
+PLANTILLA_POR_DEFECTO = "neon"
 CACHE_ROSU = RAIZ / "cache" / "rosu"
 ROSU_TGZ = "https://registry.npmjs.org/rosu-pp-js/-/rosu-pp-js-4.0.1.tgz"
 # Integridad SHA-512 publicada por npm para rosu-pp-js 4.0.1
@@ -55,23 +56,49 @@ def obtener_rosu():
     return js.read_text(encoding="utf-8"), base64.b64encode(wasm.read_bytes()).decode()
 
 
-def abrir_pagina(p, ancho, pagina="intro.html"):
+def nombre_plantilla(cfg=None):
+    """Nombre de la plantilla: la de config, o neon si falta la clave."""
+    if not cfg:
+        return PLANTILLA_POR_DEFECTO
+    nombre = str(cfg.get("plantilla") or "").strip()
+    return nombre or PLANTILLA_POR_DEFECTO
+
+
+def carpeta_plantilla(nombre=None):
+    """Carpeta templates/<nombre>/ con intro.html y outro.html."""
+    nombre = str(nombre or PLANTILLA_POR_DEFECTO).strip() or PLANTILLA_POR_DEFECTO
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", nombre):
+        raise SystemExit(
+            f"El nombre de plantilla '{nombre}' no es válido. Usa solo letras, números, guion o guion bajo."
+        )
+    carpeta = PLANTILLAS / nombre
+    faltan = [archivo for archivo in ("intro.html", "outro.html") if not (carpeta / archivo).is_file()]
+    if not carpeta.is_dir() or faltan:
+        raise SystemExit(
+            f"No encuentro la plantilla '{nombre}'. "
+            f"Crea la carpeta templates/{nombre}/ con intro.html y outro.html, "
+            f"o pon \"plantilla\": \"neon\" en config.json."
+        )
+    return carpeta
+
+
+def abrir_pagina(p, ancho, pagina="intro.html", plantilla=None):
+    carpeta = carpeta_plantilla(plantilla)
     nav = p.chromium.launch()
     pag = nav.new_page(viewport={"width": 1456, "height": 819}, device_scale_factor=ancho / 1456)
-    pag.goto((PLANTILLAS / pagina).as_uri())
-    if pagina != "intro.html":  # reutiliza la paleta extraída de intro.html
-        intro = (PLANTILLAS / "intro.html").read_text(encoding="utf-8")
+    pag.goto((carpeta / pagina).as_uri())
+    if pagina != "intro.html":  # reutiliza la paleta de intro.html si esa plantilla la trae
+        intro = (carpeta / "intro.html").read_text(encoding="utf-8")
         paleta = re.search(r"// Toma el tono.*?(?=\nlet ritmo)", intro, re.S)
-        if not paleta:
-            raise RuntimeError("No pude reutilizar la paleta de intro.html")
-        pag.add_script_tag(content=paleta[0])
+        if paleta:
+            pag.add_script_tag(content=paleta[0])
     return nav, pag
 
 
-def _renderizar_tanda(info, carpeta, ancho, primero, paso, pagina, duracion):
+def _renderizar_tanda(info, carpeta, ancho, primero, paso, pagina, duracion, plantilla=None):
     """Dibuja los cuadros primero, primero+paso, ... en su propio proceso Chromium."""
     with sync_playwright() as p:
-        nav, pag = abrir_pagina(p, ancho, pagina)
+        nav, pag = abrir_pagina(p, ancho, pagina, plantilla)
         pag.evaluate("d => init(d)", info)
         cdp = pag.context.new_cdp_session(pag)
         cdp.send("Emulation.setDeviceMetricsOverride", {
@@ -89,12 +116,12 @@ def _renderizar_tanda(info, carpeta, ancho, primero, paso, pagina, duracion):
         nav.close()
 
 
-def renderizar_cuadros(info, carpeta, ancho, pagina, duracion):
+def renderizar_cuadros(info, carpeta, ancho, pagina, duracion, plantilla=None):
     n = max(1, min(4, os.cpu_count() or 1))
     total, inicio = round(duracion * FPS), time.time()
     with ProcessPoolExecutor(n) as grupo:
         trabajos = [
-            grupo.submit(_renderizar_tanda, info, carpeta, ancho, k, n, pagina, duracion)
+            grupo.submit(_renderizar_tanda, info, carpeta, ancho, k, n, pagina, duracion, plantilla)
             for k in range(n)
         ]
         while not all(t.done() for t in trabajos):
@@ -105,7 +132,7 @@ def renderizar_cuadros(info, carpeta, ancho, pagina, duracion):
     print(f"\r  {total} cuadros en {time.time() - inicio:.0f} s")
 
 
-def generar_intro(info, carpeta, ancho):
+def generar_intro(info, carpeta, ancho, plantilla=None):
     mapa = info["mapa"]
     if str(mapa.get("cover")).startswith("http"):  # copia local para leer sus colores sin CORS
         r = requests.get(mapa["cover"], timeout=30)
@@ -114,7 +141,7 @@ def generar_intro(info, carpeta, ancho):
     osu = mapa.pop("osu", None)
     if not mapa.get("fuerzas"):  # respaldo si falla la captura de danser
         with sync_playwright() as p:
-            nav, pag = abrir_pagina(p, ancho)
+            nav, pag = abrir_pagina(p, ancho, "intro.html", plantilla)
             mapa["fuerzas"] = pag.evaluate(CALCULO_STRAINS, [*obtener_rosu(), osu, mapa["mods_bits"]])
             nav.close()
-    renderizar_cuadros(info, carpeta, ancho, "intro.html", DURACION)
+    renderizar_cuadros(info, carpeta, ancho, "intro.html", DURACION, plantilla)

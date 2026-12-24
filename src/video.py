@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from .danser import buscar_programa
-from .overlay import DURACION, FPS, OUTRO, generar_intro, renderizar_cuadros
+from .overlay import DURACION, FPS, OUTRO, generar_intro, nombre_plantilla, renderizar_cuadros
 
 # danser adelanta la pantalla de resultados respecto a largo-OUTRO.
 # La outro empieza un poco antes y su fondo es opaco desde el primer cuadro.
@@ -236,14 +236,15 @@ def aplicar_overlays(video, info, salida, cfg, clips=None):
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
+        plantilla = nombre_plantilla(cfg)
         print("Dibujando la intro...")
-        generar_intro(info, tmp_path, ancho)
+        generar_intro(info, tmp_path, ancho, plantilla)
         fin = None
         if info.get("final"):
             print("Dibujando la outro...")
             fin = tmp_path / "outro"
             fin.mkdir()
-            renderizar_cuadros(info, fin, ancho, "outro.html", OUTRO)
+            renderizar_cuadros(info, fin, ancho, "outro.html", OUTRO, plantilla)
 
         if clips:
             print("Exportando intro y outro sueltos...")

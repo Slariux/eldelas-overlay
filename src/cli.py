@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .danser import buscar_danser, buscar_programa, capturar_curva, construir_resumen_final, ejecutar, extraer_estrellas
 from .osu_api import crear_sesion, obtener_datos
-from .overlay import OUTRO
+from .overlay import OUTRO, carpeta_plantilla, nombre_plantilla
 from .video import aplicar_overlays
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -201,6 +201,7 @@ def procesar_replay(replay, cfg, sesion=None):
         raise SystemExit(f"No encuentro el replay: {replay}")
     if replay.suffix.lower() != ".osr":
         raise SystemExit(f"Solo se aceptan archivos .osr: {replay.name}")
+    carpeta_plantilla(nombre_plantilla(cfg))
     print(f"\n== {replay.name}\nBuscando datos en osu!...")
     info = obtener_datos(replay, cfg, sesion)
     base = Path(cfg["danser_dir"])

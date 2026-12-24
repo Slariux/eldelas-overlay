@@ -8,5 +8,6 @@
   "congelar_inicio": false,
   "outro": true,
   "exportar_intro_outro": false,
+  "plantilla": "neon",
   "codificador": "auto"
 }

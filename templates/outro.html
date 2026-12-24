@@ -79,7 +79,7 @@ function render(t){
   const st=document.documentElement.style;
   st.setProperty('--pulso',(.5-.5*Math.cos(t*2*Math.PI/3)).toFixed(3));
   st.setProperty('--giro',(t*75).toFixed(1)+'deg');
-  $('fondo').style.opacity=sale(t/.4);
+  $('fondo').style.opacity=1;
   const p=expo((t-.1)/.85);
   // Al terminar la entrada se quita el transform: scale(1)/translate(0) deja el rank en subpíxeles.
   $('circulo').style.transform=p>=1?'none':`translateY(${640*(1-p)}px) scale(${.6+.4*p})`;

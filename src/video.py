@@ -8,8 +8,8 @@ from pathlib import Path
 from .danser import buscar_programa
 from .overlay import DURACION, FPS, OUTRO, generar_intro, renderizar_cuadros
 
-# danser adelanta la pantalla de resultados respecto a largo-OUTRO, y el fondo de la
-# outro entra en fundido transparente. Se adelanta el overlay y se tapa el fondo.
+# danser adelanta la pantalla de resultados respecto a largo-OUTRO.
+# La outro empieza un poco antes y su fondo es opaco desde el primer cuadro.
 ANTICIPO_OUTRO = 0.20
 
 _CODIF_CACHE = {}
@@ -160,9 +160,8 @@ def _unir_por_segmentos(ffmpeg, ffprobe, video, v, largo, ancho, alto, hay_audio
     if outro_dir:
         desde_rel = inicio_outro - t_outro
         filtro3 = (
-            f"[0:v]drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='gte(t,{desde_rel:.3f})'[b];"
             f"[1:v]scale={ancho}:{alto},setpts=PTS+{desde_rel:.3f}/TB[o];"
-            f"[b][o]overlay=eof_action=repeat,format=yuv420p[v]"
+            f"[0:v][o]overlay=eof_action=repeat,format=yuv420p[v]"
         )
         subprocess.run(
             [
@@ -275,8 +274,8 @@ def aplicar_overlays(video, info, salida, cfg, clips=None):
             desde = max(0.0, largo + (DURACION if cfg.get("congelar_inicio") else 0) - OUTRO - ANTICIPO_OUTRO)
             entradas += ["-framerate", str(FPS), "-i", str(fin / "%04d.png")]
             filtro += (
-                f"[x];[x]drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='gte(t,{desde:.3f})'[n];"
-                f"[2:v]scale={ancho}:{alto},setpts=PTS+{desde:.3f}/TB[o];[n][o]overlay=eof_action=repeat"
+                f"[x];[2:v]scale={ancho}:{alto},setpts=PTS+{desde:.3f}/TB[o];"
+                f"[x][o]overlay=eof_action=repeat"
             )
         filtro += ",format=yuv420p[v]"
         modo = str(cfg.get("codificador") or "auto").lower()

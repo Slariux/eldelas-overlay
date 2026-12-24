@@ -44,15 +44,29 @@ def buscar_programa(cfg, nombre):
 
 def ejecutar(orden, base):
     """Ejecuta danser mostrando su salida y la devuelve como texto."""
+    from . import control
+
+    control.comprobar()
     p = subprocess.Popen(
         orden, cwd=base, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, encoding="utf-8", errors="replace",
     )
+    control.registrar(p)
     lineas = []
-    for linea in p.stdout:
-        print(linea, end="")
-        lineas.append(linea)
-    if p.wait():
+    try:
+        for linea in p.stdout:
+            control.comprobar()
+            print(linea, end="")
+            lineas.append(linea)
+            avance = re.search(r"Progress:\s+(\d+)%", linea)
+            if avance:
+                control.avance_etapa(int(avance.group(1)) / 100, "Renderizando la partida")
+        codigo = p.wait()
+    finally:
+        control.olvidar(p)
+    if control.cancelado():
+        raise control.Cancelado("Render cancelado.")
+    if codigo:
         raise RuntimeError("danser terminó con error")
     return "".join(lineas)
 
@@ -164,10 +178,11 @@ def capturar_curva(replay, cfg, mapa):
         escala = alto / 768
         w, h = round(600 * escala), round(200 * escala)
         import imageio_ffmpeg
-        px = subprocess.check_output([
+        from . import control
+        px = control.correr([
             imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-i", str(foto),
             "-vf", f"crop={w}:{h}:0:0,format=gray", "-f", "rawvideo", "-",
-        ])
+        ], capturar=True, binario=True)
         umbral = max(40, max(px) * 0.5)
         v = [sum(px[y * w + x] > umbral for y in range(h)) / h for x in range(w)]
         if max(v) < 0.15 or min(v) > 0.9:

@@ -128,18 +128,32 @@ def _renderizar_tanda(info, carpeta, ancho, primero, paso, pagina, duracion, pla
 
 
 def renderizar_cuadros(info, carpeta, ancho, pagina, duracion, plantilla=None):
+    from . import control
+
     n = max(1, min(4, os.cpu_count() or 1))
     total, inicio = round(duracion * FPS), time.time()
-    with ProcessPoolExecutor(n) as grupo:
+    grupo = ProcessPoolExecutor(n)
+    try:
         trabajos = [
             grupo.submit(_renderizar_tanda, info, carpeta, ancho, k, n, pagina, duracion, plantilla)
             for k in range(n)
         ]
         while not all(t.done() for t in trabajos):
-            print(f"\r  cuadro {len(list(carpeta.glob('*.png')))}/{total}", end="", flush=True)
-            time.sleep(1)
+            control.comprobar()
+            hechos = len(list(carpeta.glob("*.png")))
+            print(f"\r  cuadro {hechos}/{total}", end="", flush=True)
+            control.avance_etapa(hechos / max(total, 1))
+            time.sleep(0.3)
         for t in trabajos:
             t.result()
+    except control.Cancelado:
+        grupo.shutdown(wait=False, cancel_futures=True)
+        import multiprocessing
+        for hijo in multiprocessing.active_children():
+            control.matar_arbol(hijo.pid)
+        raise
+    else:
+        grupo.shutdown(wait=True)
     print(f"\r  {total} cuadros en {time.time() - inicio:.0f} s")
 
 

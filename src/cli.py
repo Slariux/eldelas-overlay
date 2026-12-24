@@ -2,10 +2,12 @@
 import hashlib
 import json
 import re
+import shutil
 import sys
 import time
 from pathlib import Path
 
+from . import control
 from .danser import buscar_danser, buscar_programa, capturar_curva, construir_resumen_final, ejecutar, extraer_estrellas
 from .osu_api import crear_sesion, obtener_datos
 from .overlay import OUTRO, carpeta_plantilla, nombre_plantilla
@@ -229,6 +231,26 @@ def texto_publicacion(info):
     return "\n".join(lineas) + "\n"
 
 
+def limpiar_salida_danser(carpeta, nombre):
+    """Borra el video temporal de danser y su carpeta _temp si el render se corta."""
+    carpeta = Path(carpeta)
+    if not carpeta.is_dir():
+        return
+    for _ in range(8):
+        pendientes = list(carpeta.glob(nombre + "*"))
+        if not pendientes:
+            return
+        for h in pendientes:
+            try:
+                if h.is_dir():
+                    shutil.rmtree(h)
+                else:
+                    h.unlink(missing_ok=True)
+            except OSError:
+                pass
+        time.sleep(0.25)
+
+
 def guardar_texto(video, info):
     """Escribe el texto de publicación junto al video, con el mismo nombre."""
     video = Path(video)
@@ -261,6 +283,7 @@ def procesar_replay(replay, cfg, sesion=None):
         raise SystemExit(f"Solo se aceptan archivos .osr: {replay.name}")
     carpeta_plantilla(nombre_plantilla(cfg))
     print(f"\n== {replay.name}\nBuscando datos en osu!...")
+    control.etapa(0.02, 0.06, "Buscando datos en osu!")
     info = obtener_datos(replay, cfg, sesion)
     base = Path(cfg["danser_dir"])
     nombre = f"overlay_{int(time.time())}"
@@ -277,8 +300,12 @@ def procesar_replay(replay, cfg, sesion=None):
         perfil = "overlay_render"
     if perfil:
         orden.append(f"-settings={perfil}")
+    control.etapa(0.08, 0.37, "Renderizando la partida")
     try:
         log = ejecutar(orden, base)
+    except Exception:
+        limpiar_salida_danser(Path(cfg.get("carpeta_videos") or base / "videos"), nombre)
+        raise
     finally:
         temporal.unlink(missing_ok=True)
 
@@ -308,13 +335,18 @@ def procesar_replay(replay, cfg, sesion=None):
         clips = {"intro": ruta_libre(carpeta, "intro")}
         if con_outro:
             clips["outro"] = ruta_libre(carpeta, "outro")
+    control.etapa(0.46, 0.06, "Capturando la gráfica")
     try:
         info["mapa"]["fuerzas"] = capturar_curva(replay, cfg, info["mapa"])
+    except control.Cancelado:
+        limpiar_salida_danser(Path(cfg.get("carpeta_videos") or base / "videos"), nombre)
+        raise
     except Exception as e:
         print(f"AVISO: no pude usar la gráfica de danser ({e}). Uso rosu-pp.")
     if con_outro:
         info["final"] = construir_resumen_final(info, log)
 
+    control.etapa(0.52, 0.46, "Armando intro y outro")
     try:
         aplicar_overlays(videos[0], info, salida, cfg, clips)
     except Exception:
@@ -322,15 +354,14 @@ def procesar_replay(replay, cfg, sesion=None):
         if clips:
             for extra in clips.values():
                 extra.unlink(missing_ok=True)
+        limpiar_salida_danser(Path(cfg.get("carpeta_videos") or base / "videos"), nombre)
         raise
-    for h in hechos:
-        h.unlink(missing_ok=True)
+    limpiar_salida_danser(Path(cfg.get("carpeta_videos") or base / "videos"), nombre)
     print("Listo:", salida)
     guardar_texto(salida, info)
     if clips:
         for extra in clips.values():
             print("Listo:", extra)
-            guardar_texto(extra, info)
     return carpeta
 
 
@@ -343,7 +374,9 @@ def generar_vista_previa(replay, cfg, sesion=None):
         raise SystemExit(f"Solo se aceptan archivos .osr: {replay.name}")
     carpeta_plantilla(nombre_plantilla(cfg))
     print(f"\n== Vista previa: {replay.name}\nBuscando datos en osu!...")
+    control.etapa(0.02, 0.10, "Buscando datos en osu!")
     info = obtener_datos(replay, cfg, sesion)
+    control.etapa(0.12, 0.86, "Dibujando la vista previa")
     info["final"] = construir_resumen_final(info, "")
     base_video = nombre_seguro(
         f"{info['mapa']['artista']} - {info['mapa']['titulo']} [{info['mapa']['dificultad']}]",
@@ -365,10 +398,13 @@ def generar_vista_previa(replay, cfg, sesion=None):
             outro.unlink(missing_ok=True)
         raise
     print("Listo:", intro)
-    guardar_texto(intro, info)
     if outro:
         print("Listo:", outro)
-        guardar_texto(outro, info)
+    texto = carpeta / f"{base_video}.txt"
+    if not _cabe_ruta(texto):
+        texto = carpeta / "publicacion.txt"
+    texto.write_text(texto_publicacion(info), encoding="utf-8")
+    print("Listo:", texto)
     return carpeta
 
 
@@ -385,6 +421,8 @@ def procesar_cola(rutas, cfg, sesion=None, vista_previa=False):
                 procesar_replay(ruta, cfg, sesion)
             resultados.append((str(ruta), True, ""))
             print(f"Cola {i}/{total}: terminó")
+        except control.Cancelado:
+            raise
         except (Exception, SystemExit) as e:
             resultados.append((str(ruta), False, str(e)))
             print(f"Cola {i}/{total}: falló ({e})")

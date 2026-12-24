@@ -5,6 +5,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import control
 from .danser import buscar_programa
 from .overlay import DURACION, FPS, OUTRO, generar_intro, nombre_plantilla, renderizar_cuadros
 
@@ -51,15 +52,21 @@ def elegir_codificador(ffmpeg, codec, perfil=None, modo="auto"):
     candidatos = cpu if modo == "cpu" else gpu + cpu
     for enc in candidatos:
         args = _args_codificador(enc, perfil)
-        prueba = subprocess.run(
-            [
-                ffmpeg, "-v", "error", "-f", "lavfi",
-                "-i", "color=c=black:s=256x256:r=60:d=0.05",
-                *args, "-pix_fmt", "yuv420p", "-f", "null", "-",
-            ],
-            capture_output=True, text=True,
-        )
-        if prueba.returncode == 0:
+        try:
+            control.correr(
+                [
+                    ffmpeg, "-v", "error", "-f", "lavfi",
+                    "-i", "color=c=black:s=256x256:r=60:d=0.05",
+                    *args, "-pix_fmt", "yuv420p", "-f", "null", "-",
+                ],
+                check=True,
+            )
+            prueba_ok = True
+        except subprocess.CalledProcessError:
+            prueba_ok = False
+        except control.Cancelado:
+            raise
+        if prueba_ok:
             print(f"  Codificador ({codec}): {enc}")
             _CODIF_CACHE[clave] = args
             return list(args)
@@ -70,12 +77,12 @@ def elegir_codificador(ffmpeg, codec, perfil=None, modo="auto"):
 
 def leer_keyframes(ffprobe, video):
     """Lee solo cabeceras de paquetes para obtener los keyframes exactos."""
-    salida = subprocess.check_output(
+    salida = control.correr(
         [
             ffprobe, "-v", "error", "-select_streams", "v:0",
             "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", str(video),
         ],
-        text=True,
+        capturar=True,
     )
     kfs = []
     for linea in salida.splitlines():
@@ -151,13 +158,13 @@ def _unir_por_segmentos(ffmpeg, ffprobe, video, v, largo, ancho, alto, hay_audio
     # 1) Intro (0 .. t_intro)
     base1 = f"[0:v]tpad=start_duration={DURACION}:start_mode=clone[b]" if congelar else "[0:v]null[b]"
     filtro1 = f"{base1};[1:v]scale={ancho}:{alto}[i];[b][i]overlay=eof_action=pass,format=yuv420p[v]"
-    subprocess.run(
+    control.correr(
         [
-            ffmpeg, "-y", "-v", "error", "-t", f"{t_intro:.6f}", "-i", str(video),
+            ffmpeg, "-y", "-v", "error", "-stats", "-t", f"{t_intro:.6f}", "-i", str(video),
             "-framerate", str(FPS), "-i", str(intro_dir / "%04d.png"),
             "-filter_complex", filtro1, "-map", "[v]", *enc, *fmt, "-an", str(s1),
         ],
-        check=True,
+        duracion=t_intro,
     )
 
     # 2) Centro intacto (t_intro .. fin_medio)
@@ -165,7 +172,7 @@ def _unir_por_segmentos(ffmpeg, ffprobe, video, v, largo, ancho, alto, hay_audio
     if t_outro is not None:
         cmd_mid += ["-to", f"{t_outro:.6f}"]
     cmd_mid += ["-i", str(video), "-c:v", "copy", "-an", *tag_copy, *ts_copy, str(s2)]
-    subprocess.run(cmd_mid, check=True)
+    control.correr(cmd_mid)
 
     partes = [s1, s2]
     # 3) Outro (t_outro .. fin)
@@ -175,31 +182,31 @@ def _unir_por_segmentos(ffmpeg, ffprobe, video, v, largo, ancho, alto, hay_audio
             f"[1:v]scale={ancho}:{alto},setpts=PTS+{desde_rel:.3f}/TB[o];"
             f"[0:v][o]overlay=eof_action=repeat,format=yuv420p[v]"
         )
-        subprocess.run(
+        control.correr(
             [
-                ffmpeg, "-y", "-v", "error", "-ss", f"{t_outro:.6f}", "-i", str(video),
+                ffmpeg, "-y", "-v", "error", "-stats", "-ss", f"{t_outro:.6f}", "-i", str(video),
                 "-framerate", str(FPS), "-i", str(outro_dir / "%04d.png"),
                 "-filter_complex", filtro3, "-map", "[v]", *enc, *fmt, "-an", str(s3),
             ],
-            check=True,
+            duracion=max(0.1, largo - t_outro),
         )
         partes.append(s3)
 
     lista = tmp / "concat.txt"
     lista.write_text("\n".join(f"file '{p.as_posix()}'" for p in partes), encoding="utf-8")
     audio = _args_audio(hay_audio, congelar)
-    subprocess.run(
+    control.correr(
         [
             ffmpeg, "-y", "-v", "error", "-stats", "-f", "concat", "-safe", "0", "-i", str(lista),
             "-i", str(video), "-map", "0:v:0", *audio, "-c:v", "copy", "-movflags", "+faststart", str(salida),
         ],
-        check=True,
+        duracion=largo,
     )
 
     esperado = largo + (DURACION if congelar else 0)
-    real = float(subprocess.check_output(
+    real = float(control.correr(
         [ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(salida)],
-        text=True,
+        capturar=True,
     ).strip())
     if abs(real - esperado) > 0.25:
         raise RuntimeError(f"duración inesperada ({real:.2f}s vs {esperado:.2f}s)")
@@ -209,11 +216,13 @@ def _unir_por_segmentos(ffmpeg, ffprobe, video, v, largo, ancho, alto, hay_audio
     if t_outro is not None:
         cortes.append(t_outro + (DURACION if congelar else 0))
     for corte in cortes:
-        chk = subprocess.run(
-            [ffmpeg, "-v", "error", "-ss", f"{max(0, corte - 0.5):.2f}", "-t", "1.2", "-i", str(salida), "-f", "null", "-"],
-            capture_output=True, text=True,
-        )
-        if chk.returncode != 0 or chk.stderr.strip():
+        try:
+            control.correr(
+                [ffmpeg, "-v", "error", "-ss", f"{max(0, corte - 0.5):.2f}", "-t", "1.2", "-i", str(salida), "-f", "null", "-"],
+            )
+        except subprocess.CalledProcessError as e:
+            if (e.stderr or "").strip():
+                raise RuntimeError(f"empalme inválido cerca de {corte:.1f}s")
             raise RuntimeError(f"empalme inválido cerca de {corte:.1f}s")
     return True
 
@@ -222,16 +231,16 @@ def _codificar_secuencia(ffmpeg, carpeta_png, salida, ancho, alto, cfg):
     """Codifica una secuencia PNG (intro o outro) a MP4 H.264 con audio AAC en silencio."""
     modo = str(cfg.get("codificador") or "auto").lower()
     enc = elegir_codificador(ffmpeg, "h264", None, modo)
-    subprocess.run(
+    control.correr(
         [
-            ffmpeg, "-y", "-v", "error",
+            ffmpeg, "-y", "-v", "error", "-stats",
             "-framerate", str(FPS), "-i", str(carpeta_png / "%04d.png"),
             "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
             "-vf", f"scale={ancho}:{alto},format=yuv420p",
             "-map", "0:v:0", "-map", "1:a:0",
             *enc, "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(salida),
         ],
-        check=True,
+        duracion=4.0,
     )
 
 
@@ -243,14 +252,18 @@ def exportar_vista_previa(info, intro_salida, outro_salida, cfg, ancho=1920, alt
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         print("Dibujando la intro...")
+        control.etapa(0.12, 0.38, "Dibujando la intro")
         generar_intro(info, tmp_path, ancho, plantilla)
+        control.etapa(0.50, 0.08, "Codificando la intro")
         _codificar_secuencia(ffmpeg, tmp_path, intro_salida, ancho, alto, cfg)
         print("  Intro:", intro_salida)
         if outro_salida and info.get("final"):
             print("Dibujando la outro...")
+            control.etapa(0.58, 0.32, "Dibujando la outro")
             fin = tmp_path / "outro"
             fin.mkdir()
             renderizar_cuadros(info, fin, ancho, "outro.html", OUTRO, plantilla)
+            control.etapa(0.90, 0.08, "Codificando la outro")
             _codificar_secuencia(ffmpeg, fin, outro_salida, ancho, alto, cfg)
             print("  Outro:", outro_salida)
 
@@ -258,9 +271,9 @@ def exportar_vista_previa(info, intro_salida, outro_salida, cfg, ancho=1920, alt
 def aplicar_overlays(video, info, salida, cfg, clips=None):
     import imageio_ffmpeg  # ffmpeg completo, no el recortado de danser
     ffmpeg, ffprobe = imageio_ffmpeg.get_ffmpeg_exe(), buscar_programa(cfg, "ffprobe")
-    meta = json.loads(subprocess.check_output([
+    meta = json.loads(control.correr([
         ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(video),
-    ]))
+    ], capturar=True))
     largo, streams = float(meta["format"]["duration"]), meta["streams"]
     v = next(x for x in streams if x["codec_type"] == "video")
     ancho, alto = v["width"], v["height"]
@@ -270,16 +283,19 @@ def aplicar_overlays(video, info, salida, cfg, clips=None):
         tmp_path = Path(tmp)
         plantilla = nombre_plantilla(cfg)
         print("Dibujando la intro...")
+        control.etapa(0.52, 0.14, "Dibujando la intro")
         generar_intro(info, tmp_path, ancho, plantilla)
         fin = None
         if info.get("final"):
             print("Dibujando la outro...")
+            control.etapa(0.66, 0.14, "Dibujando la outro")
             fin = tmp_path / "outro"
             fin.mkdir()
             renderizar_cuadros(info, fin, ancho, "outro.html", OUTRO, plantilla)
 
         if clips:
             print("Exportando intro y outro sueltos...")
+            control.etapa(0.80, 0.06, "Exportando intro y outro")
             if clips.get("intro"):
                 _codificar_secuencia(ffmpeg, tmp_path, clips["intro"], ancho, alto, cfg)
                 print("  Intro:", clips["intro"])
@@ -288,6 +304,7 @@ def aplicar_overlays(video, info, salida, cfg, clips=None):
                 print("  Outro:", clips["outro"])
 
         print("Uniendo al video...")
+        control.etapa(0.86, 0.13, "Uniendo el video")
         t_union = time.time()
         try:
             if _unir_por_segmentos(ffmpeg, ffprobe, video, v, largo, ancho, alto, hay_audio, tmp_path, fin, salida, cfg, tmp_path):
@@ -313,12 +330,12 @@ def aplicar_overlays(video, info, salida, cfg, clips=None):
         filtro += ",format=yuv420p[v]"
         modo = str(cfg.get("codificador") or "auto").lower()
         enc = elegir_codificador(ffmpeg, "h264", None, modo)
-        subprocess.run(
+        control.correr(
             [
                 ffmpeg, "-y", "-v", "error", "-stats", "-i", str(video),
                 *entradas, "-filter_complex", filtro, "-map", "[v]", *audio,
                 *enc, "-movflags", "+faststart", str(salida),
             ],
-            check=True,
+            duracion=largo,
         )
         print(f"  Unido en {time.time() - t_union:.1f} s")

@@ -25,9 +25,9 @@ Este repositorio contiene el código, las plantillas y un ejemplo de configuraci
 - Guarda cada render en una carpeta con el nombre del `.osr`, dentro de `videos/` o de `carpeta_salida`. Si esa carpeta ya tiene un video, el siguiente render va a una carpeta nueva con sufijo `(2)`, `(3)`, etc.
 - Con `exportar_intro_outro` activado, además del video completo genera `intro.mp4` y `outro.mp4` sueltos, listos para usar al editar.
 - Acepta uno o varios `.osr` en la misma ejecución. Si uno falla, la cola sigue con el resto y al final indica cuáles terminaron y cuáles fallaron.
-- Al abrir `render.bat` sin archivos se muestra una ventana para elegir la plantilla y si se exportan la intro y la outro sueltas, sin editar `config.json` a mano.
+- Al abrir `render.bat` sin archivos se muestra una ventana para elegir la plantilla y si se exportan la intro y la outro sueltas, sin editar `config.json` a mano. La ventana muestra el avance y permite cancelar el render en curso.
 - La vista previa genera solo la intro y la outro de ese replay, sin renderizar la partida con danser.
-- Junto a cada video deja un `.txt` con el jugador, el mapa y el resultado, listo para copiar al publicar.
+- Junto al video de la replay deja un `.txt` con el jugador, el mapa y el resultado, listo para copiar al publicar. La intro y la outro sueltas no llevan ese archivo.
 - No sobrescribe videos existentes: si la carpeta del `.osr` ya tiene un video, crea otra carpeta; si un archivo ya está, añade `(2)`, `(3)`, etc.
 - Borra el video temporal que danser deja en su carpeta de salida al terminar.
 
@@ -76,6 +76,7 @@ eldelas_overlay/
 │   ├── __init__.py
 │   ├── abrir_sin_consola.py
 │   ├── cli.py
+│   ├── control.py
 │   ├── replay.py
 │   ├── osu_api.py
 │   ├── danser.py
@@ -120,7 +121,7 @@ Carpetas y archivos solo locales (no se suben al repositorio):
 
 ## Uso
 
-Haz doble clic en `render.bat` para abrir la ventana. La consola no se queda abierta. Ahí eliges la plantilla, marcas si quieres exportar la intro y la outro sueltas, y arrastras o eliges uno o varios `.osr`. Esos dos datos se guardan en `config.json` y el resto de la configuración no se toca. **Renderizar** hace el video completo. **Vista previa** genera solo la intro y la outro, sin renderizar la partida con danser. Si la ventana no puede abrirse, aparece un aviso con el error.
+Haz doble clic en `render.bat` para abrir la ventana. La consola no se queda abierta. Ahí eliges la plantilla, marcas si quieres exportar la intro y la outro sueltas, y arrastras o eliges uno o varios `.osr`. Esos dos datos se guardan en `config.json` y el resto de la configuración no se toca. **Renderizar** hace el video completo. **Vista previa** genera solo la intro y la outro, sin renderizar la partida con danser. La barra muestra el avance del render. **Cancelar** detiene el render en curso y la cola, y la ventana se puede volver a usar. Si la ventana no puede abrirse, aparece un aviso con el error.
 
 Si arrastras uno o varios `.osr` sobre `render.bat`, el render sigue por consola, sin abrir la ventana. Esa consola sí se queda visible para ver el progreso.
 
@@ -132,7 +133,7 @@ Para cada replay, el programa crea una carpeta con el nombre del `.osr` (sin la 
 
 Si configuras `carpeta_salida`, esa ruta es la carpeta padre y dentro se crea la carpeta del `.osr`, o la siguiente con sufijo `(2)`, `(3)` si esa carpeta ya tiene un video. Si un archivo ya existe, se añade `(2)`, `(3)`, etc. La copia temporal de danser se elimina al terminar.
 
-Junto a cada video queda un archivo `.txt` con el mismo nombre. Trae el jugador, el mapa y el resultado para copiarlo al publicar. La vista previa guarda `intro.mp4`, `outro.mp4` y esos textos en la carpeta del replay, con la misma regla de carpeta nueva si ya hay un video.
+Junto al video de la replay queda un archivo `.txt` con el mismo nombre. Trae el jugador, el mapa y el resultado para copiarlo al publicar. `intro.mp4` y `outro.mp4` sueltos no llevan ese texto. La vista previa guarda `intro.mp4`, `outro.mp4` y un solo `.txt` en la carpeta del replay, con la misma regla de carpeta nueva si ya hay un video.
 
 Si en la cola hay varios `.osr`, cada uno se procesa aunque otro falle. Al terminar se ve cuáles terminaron y cuál falló.
 

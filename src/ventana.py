@@ -5,10 +5,18 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+from . import control
 from .cli import RAIZ, cargar_config, guardar_opciones, procesar_cola
 from .danser import buscar_danser
 from .osu_api import crear_sesion
 from .overlay import listar_plantillas, nombre_plantilla
+
+FONDO = "#141820"
+PANEL = "#1d2433"
+TEXTO = "#f4f1e8"
+SUAVE = "#b7c0d1"
+ACENTO = "#e2b84a"
+PELIGRO = "#d26565"
 
 WM_DROPFILES = 0x0233
 GWL_WNDPROC = -4
@@ -105,51 +113,89 @@ class Ventana:
         self.cfg = cargar_config()
         self.raiz = tk.Tk()
         self.raiz.title("eldelas overlay")
-        self.raiz.geometry("640x520")
-        self.raiz.minsize(560, 460)
+        self.raiz.geometry("780x640")
+        self.raiz.minsize(680, 560)
+        self.raiz.configure(bg=FONDO)
         self.replays = []
         self.ocupado = False
+        self._estilo()
 
-        marco = ttk.Frame(self.raiz, padding=12)
+        marco = tk.Frame(self.raiz, bg=FONDO, padx=18, pady=16)
         marco.pack(fill="both", expand=True)
 
-        ttk.Label(marco, text="Plantilla").grid(row=0, column=0, sticky="w")
+        tk.Label(marco, text="eldelas overlay", bg=FONDO, fg=ACENTO, font=("Segoe UI", 18, "bold")).pack(anchor="w")
+        tk.Label(
+            marco, text="Elige la plantilla, arrastra los .osr y renderiza o mira la vista previa.",
+            bg=FONDO, fg=SUAVE, font=("Segoe UI", 10),
+        ).pack(anchor="w", pady=(0, 12))
+
+        opciones = tk.Frame(marco, bg=PANEL, padx=12, pady=10)
+        opciones.pack(fill="x")
+        tk.Label(opciones, text="Plantilla", bg=PANEL, fg=TEXTO, font=("Segoe UI", 10)).grid(row=0, column=0, sticky="w")
         plantillas = listar_plantillas()
         actual = nombre_plantilla(self.cfg)
         if actual not in plantillas:
             plantillas = [actual] + plantillas
         self.plantilla = tk.StringVar(value=actual)
-        ttk.Combobox(marco, textvariable=self.plantilla, values=plantillas, state="readonly").grid(
-            row=0, column=1, sticky="ew", padx=(8, 0)
+        ttk.Combobox(opciones, textvariable=self.plantilla, values=plantillas, state="readonly", width=22).grid(
+            row=0, column=1, sticky="w", padx=(10, 0)
         )
-
         self.exportar = tk.BooleanVar(value=bool(self.cfg.get("exportar_intro_outro")))
-        ttk.Checkbutton(
-            marco, text="Exportar intro y outro sueltas", variable=self.exportar
+        tk.Checkbutton(
+            opciones, text="Exportar intro y outro sueltas", variable=self.exportar,
+            bg=PANEL, fg=TEXTO, selectcolor=FONDO, activebackground=PANEL, activeforeground=TEXTO,
+            font=("Segoe UI", 10),
         ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(8, 0))
 
-        ttk.Label(marco, text="Arrastra uno o varios .osr aquí, o elígelos.").grid(
-            row=2, column=0, columnspan=2, sticky="w", pady=(12, 4)
+        tk.Label(marco, text="Replays", bg=FONDO, fg=TEXTO, font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(14, 4))
+        tk.Label(marco, text="Arrastra uno o varios .osr aquí, o elígelos.", bg=FONDO, fg=SUAVE, font=("Segoe UI", 9)).pack(anchor="w")
+        self.lista = tk.Listbox(
+            marco, height=6, bg="#10141c", fg=TEXTO, selectbackground=ACENTO, selectforeground="#1a1408",
+            highlightthickness=0, relief="flat", font=("Segoe UI", 10),
         )
-        self.lista = tk.Listbox(marco, height=8)
-        self.lista.grid(row=3, column=0, columnspan=2, sticky="nsew")
+        self.lista.pack(fill="both", expand=True, pady=(6, 0))
 
-        botones = ttk.Frame(marco)
-        botones.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(8, 0))
-        ttk.Button(botones, text="Elegir .osr", command=self.elegir).pack(side="left")
-        ttk.Button(botones, text="Quitar", command=self.quitar).pack(side="left", padx=(8, 0))
-        ttk.Button(botones, text="Vista previa", command=lambda: self.lanzar(True)).pack(side="right")
-        ttk.Button(botones, text="Renderizar", command=lambda: self.lanzar(False)).pack(side="right", padx=(0, 8))
+        botones = tk.Frame(marco, bg=FONDO)
+        botones.pack(fill="x", pady=(10, 0))
+        self._boton(botones, "Elegir .osr", self.elegir).pack(side="left")
+        self._boton(botones, "Quitar", self.quitar).pack(side="left", padx=(8, 0))
+        self.boton_cancelar = self._boton(botones, "Cancelar", self.cancelar, peligro=True)
+        self.boton_cancelar.pack(side="right")
+        self.boton_cancelar.configure(state="disabled")
+        self._boton(botones, "Renderizar", lambda: self.lanzar(False), acento=True).pack(side="right", padx=(0, 8))
+        self._boton(botones, "Vista previa", lambda: self.lanzar(True)).pack(side="right", padx=(0, 8))
 
-        ttk.Label(marco, text="Cola").grid(row=5, column=0, columnspan=2, sticky="w", pady=(12, 4))
-        self.cola = tk.Listbox(marco, height=8)
-        self.cola.grid(row=6, column=0, columnspan=2, sticky="nsew")
+        progreso = tk.Frame(marco, bg=FONDO)
+        progreso.pack(fill="x", pady=(12, 0))
+        self.estado = tk.StringVar(value="Listo para renderizar.")
+        tk.Label(progreso, textvariable=self.estado, bg=FONDO, fg=SUAVE, font=("Segoe UI", 9)).pack(anchor="w")
+        self.barra = ttk.Progressbar(progreso, maximum=100, mode="determinate")
+        self.barra.pack(fill="x", pady=(4, 0))
 
-        marco.columnconfigure(1, weight=1)
-        marco.rowconfigure(3, weight=1)
-        marco.rowconfigure(6, weight=1)
+        tk.Label(marco, text="Cola", bg=FONDO, fg=TEXTO, font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(12, 4))
+        self.cola = tk.Listbox(
+            marco, height=5, bg="#10141c", fg=TEXTO, selectbackground=ACENTO, selectforeground="#1a1408",
+            highlightthickness=0, relief="flat", font=("Segoe UI", 10),
+        )
+        self.cola.pack(fill="both", expand=True)
 
         self.raiz.after(200, lambda: _activar_arrastre(self.raiz, self.agregar))
+
+    def _estilo(self):
+        estilo = ttk.Style(self.raiz)
+        estilo.theme_use("clam")
+        estilo.configure("TCombobox", fieldbackground="#10141c", background=PANEL, foreground=TEXTO)
+        estilo.configure(
+            "Horizontal.TProgressbar", troughcolor="#10141c", background=ACENTO, bordercolor=PANEL, lightcolor=ACENTO, darkcolor=ACENTO
+        )
+
+    def _boton(self, padre, texto, comando, acento=False, peligro=False):
+        fondo = ACENTO if acento else (PELIGRO if peligro else "#2a3346")
+        color = "#1a1408" if acento else TEXTO
+        return tk.Button(
+            padre, text=texto, command=comando, bg=fondo, fg=color, activebackground=fondo, activeforeground=color,
+            relief="flat", padx=12, pady=5, font=("Segoe UI", 10), cursor="hand2",
+        )
 
     def agregar(self, rutas):
         for ruta in rutas:
@@ -187,10 +233,32 @@ class Ventana:
             messagebox.showerror("eldelas overlay", str(e))
             return
         self.ocupado = True
+        self.boton_cancelar.configure(state="normal")
+        self.barra["value"] = 0
+        self.estado.set("Preparando...")
+        control.reiniciar()
+        control.al_avanzar(self._progreso_hilo)
         self.cola.delete(0, "end")
         for ruta in self.replays:
             self.cola.insert("end", f"pendiente: {Path(ruta).name}")
         threading.Thread(target=self._trabajar, args=(list(self.replays), vista_previa), daemon=True).start()
+
+    def cancelar(self):
+        if not self.ocupado:
+            return
+        self.estado.set("Cancelando...")
+        self.boton_cancelar.configure(state="disabled")
+        control.pedir_cancelacion()
+
+    def _progreso_hilo(self, valor, texto):
+        self.raiz.after(0, lambda: self._mostrar_progreso(valor, texto))
+
+    def _mostrar_progreso(self, valor, texto):
+        if not self.ocupado:
+            return
+        self.barra["value"] = round(valor * 100)
+        if texto:
+            self.estado.set(texto)
 
     def _trabajar(self, rutas, vista_previa):
         try:
@@ -198,17 +266,30 @@ class Ventana:
             if not vista_previa:
                 cfg["danser_dir"] = buscar_danser(cfg, RAIZ)
             sesion = crear_sesion(cfg)
-            resultados = []
+            total = len(rutas)
             for i, ruta in enumerate(rutas):
+                if control.cancelado():
+                    raise control.Cancelado("Render cancelado.")
                 self.raiz.after(0, lambda i=i, ruta=ruta: self._marcar(i, f"en curso: {Path(ruta).name}"))
-                parcial = procesar_cola([ruta], cfg, sesion, vista_previa=vista_previa)
-                resultados.extend(parcial)
+                base = i / total
+                control.al_avanzar(lambda valor, texto, base=base, total=total: self._progreso_hilo((base + valor) / total, texto))
+                try:
+                    parcial = procesar_cola([ruta], cfg, sesion, vista_previa=vista_previa)
+                except control.Cancelado:
+                    self.raiz.after(0, lambda i=i, ruta=ruta: self._marcar(i, f"cancelado: {Path(ruta).name}"))
+                    for j in range(i + 1, total):
+                        self.raiz.after(0, lambda j=j, rutas=rutas: self._marcar(j, f"cancelado: {Path(rutas[j]).name}"))
+                    raise
                 ok = parcial[0][1]
                 texto = f"terminó: {Path(ruta).name}" if ok else f"falló: {Path(ruta).name}"
                 self.raiz.after(0, lambda i=i, texto=texto: self._marcar(i, texto))
+            self.raiz.after(0, lambda: self._mostrar_progreso(1, "Terminado."))
+        except control.Cancelado:
+            self.raiz.after(0, lambda: self.estado.set("Cancelado."))
         except (Exception, SystemExit) as e:
             self.raiz.after(0, lambda: messagebox.showerror("eldelas overlay", str(e)))
         finally:
+            control.al_avanzar(None)
             self.raiz.after(0, self._libre)
 
     def _marcar(self, indice, texto):
@@ -217,6 +298,7 @@ class Ventana:
 
     def _libre(self):
         self.ocupado = False
+        self.boton_cancelar.configure(state="disabled")
 
     def correr(self):
         self.raiz.mainloop()

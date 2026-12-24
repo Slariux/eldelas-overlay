@@ -3,8 +3,10 @@ import base64
 import hashlib
 import hmac
 import io
+import multiprocessing
 import os
 import re
+import sys
 import tarfile
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -132,6 +134,11 @@ def renderizar_cuadros(info, carpeta, ancho, pagina, duracion, plantilla=None):
 
     n = max(1, min(4, os.cpu_count() or 1))
     total, inicio = round(duracion * FPS), time.time()
+    # Los trabajadores no deben abrir consolas vacías si la ventana corre sin consola.
+    if sys.platform == "win32" and sys.executable.lower().endswith("python.exe"):
+        candidato = sys.executable[:-10] + "pythonw.exe"
+        if Path(candidato).is_file():
+            multiprocessing.set_executable(candidato)
     grupo = ProcessPoolExecutor(n)
     try:
         trabajos = [

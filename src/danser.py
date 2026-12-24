@@ -50,6 +50,7 @@ def ejecutar(orden, base):
     p = subprocess.Popen(
         orden, cwd=base, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, encoding="utf-8", errors="replace",
+        creationflags=control.SIN_VENTANA,
     )
     control.registrar(p)
     lineas = []

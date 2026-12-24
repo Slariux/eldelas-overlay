@@ -25,7 +25,7 @@ Este repositorio contiene el código, las plantillas y un ejemplo de configuraci
 - Guarda cada render en una carpeta con el nombre del `.osr`, dentro de `videos/` o de `carpeta_salida`. Si esa carpeta ya tiene un video, el siguiente render va a una carpeta nueva con sufijo `(2)`, `(3)`, etc.
 - Con `exportar_intro_outro` activado, además del video completo genera `intro.mp4` y `outro.mp4` sueltos, listos para usar al editar.
 - Acepta uno o varios `.osr` en la misma ejecución. Si uno falla, la cola sigue con el resto y al final indica cuáles terminaron y cuáles fallaron.
-- Al abrir `render.bat` sin archivos se muestra una ventana para elegir la plantilla y si se exportan la intro y la outro sueltas, sin editar `config.json` a mano. La ventana muestra el avance y permite cancelar el render en curso.
+- Al abrir `render.bat` sin archivos se muestra una ventana para elegir la plantilla y si se exportan la intro y la outro sueltas, sin editar `config.json` a mano. La ventana muestra el avance, el estado y los errores, y permite cancelar el render en curso. Durante el render no se abren consolas vacías de los procesos internos.
 - La vista previa genera solo la intro y la outro de ese replay, sin renderizar la partida con danser.
 - Junto al video de la replay deja un `.txt` con el jugador, el mapa y el resultado, listo para copiar al publicar. La intro y la outro sueltas no llevan ese archivo.
 - No sobrescribe videos existentes: si la carpeta del `.osr` ya tiene un video, crea otra carpeta; si un archivo ya está, añade `(2)`, `(3)`, etc.
@@ -121,9 +121,9 @@ Carpetas y archivos solo locales (no se suben al repositorio):
 
 ## Uso
 
-Haz doble clic en `render.bat` para abrir la ventana. La consola no se queda abierta. Ahí eliges la plantilla, marcas si quieres exportar la intro y la outro sueltas, y arrastras o eliges uno o varios `.osr`. Esos dos datos se guardan en `config.json` y el resto de la configuración no se toca. **Renderizar** hace el video completo. **Vista previa** genera solo la intro y la outro, sin renderizar la partida con danser. La barra muestra el avance del render. **Cancelar** detiene el render en curso y la cola, y la ventana se puede volver a usar. Si la ventana no puede abrirse, aparece un aviso con el error.
+Haz doble clic en `render.bat` para abrir la ventana. La consola no se queda abierta. Ahí eliges la plantilla, marcas si quieres exportar la intro y la outro sueltas, y arrastras o eliges uno o varios `.osr`. Esos dos datos se guardan en `config.json` y el resto de la configuración no se toca. **Renderizar** hace el video completo. **Vista previa** genera solo la intro y la outro, sin renderizar la partida con danser. La barra y el texto de estado muestran qué está haciendo el programa. **Cancelar** detiene el render en curso y la cola, y la ventana se puede volver a usar. Si algo falla, el error aparece en la ventana. Durante el render no se abren consolas vacías de los procesos internos.
 
-Si arrastras uno o varios `.osr` sobre `render.bat`, el render sigue por consola, sin abrir la ventana. Esa consola sí se queda visible para ver el progreso.
+Si arrastras uno o varios `.osr` sobre `render.bat`, el render sigue por consola, sin abrir la ventana. Esa consola sí se queda visible para ver el progreso. Los procesos internos tampoco abren consolas vacías extra.
 
 Para cada replay, el programa crea una carpeta con el nombre del `.osr` (sin la extensión) y guarda ahí el resultado. Si esa carpeta ya existe y contiene al menos un video, no se reutiliza: se crea otra con el mismo nombre y el sufijo `(2)`, `(3)`, etc., y ahí van el video completo y, si aplica, `intro.mp4` y `outro.mp4`. Una carpeta vacía o sin videos sí se puede reutilizar. Si esa carpeta o el archivo harían que la ruta pase el límite clásico de Windows, se acorta el nombre y se conserva un texto reconocible, también al añadir el sufijo. Si dos replays distintos quedarían con el mismo nombre recortado, se añade un sufijo corto para que no se pisen.
 

@@ -1,8 +1,12 @@
 """Cancelación y progreso del render en curso."""
 import re
 import subprocess
+import sys
 import threading
 import time
+
+# Evita que danser, ffmpeg y taskkill abran una consola propia.
+SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if sys.platform == "win32" else 0
 
 _cancelar = threading.Event()
 _procesos = []
@@ -65,7 +69,7 @@ def matar_arbol(pid):
         return
     subprocess.run(
         ["taskkill", "/PID", str(pid), "/T", "/F"],
-        capture_output=True, text=True,
+        capture_output=True, text=True, creationflags=SIN_VENTANA,
     )
 
 
@@ -87,6 +91,7 @@ def correr(cmd, check=True, capturar=False, duracion=None, binario=False):
         text=not binario,
         encoding=None if binario else "utf-8",
         errors=None if binario else "replace",
+        creationflags=SIN_VENTANA,
     )
     registrar(p)
     errores = []

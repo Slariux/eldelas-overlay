@@ -267,6 +267,7 @@ class Ventana:
                 cfg["danser_dir"] = buscar_danser(cfg, RAIZ)
             sesion = crear_sesion(cfg)
             total = len(rutas)
+            hubo_fallo = False
             for i, ruta in enumerate(rutas):
                 if control.cancelado():
                     raise control.Cancelado("Render cancelado.")
@@ -281,12 +282,21 @@ class Ventana:
                         self.raiz.after(0, lambda j=j, rutas=rutas: self._marcar(j, f"cancelado: {Path(rutas[j]).name}"))
                     raise
                 ok = parcial[0][1]
-                texto = f"terminó: {Path(ruta).name}" if ok else f"falló: {Path(ruta).name}"
+                if ok:
+                    texto = f"terminó: {Path(ruta).name}"
+                else:
+                    hubo_fallo = True
+                    texto = f"falló: {Path(ruta).name}"
+                    detalle = parcial[0][2]
+                    self.raiz.after(0, lambda detalle=detalle: self.estado.set(f"Error: {detalle}"))
+                    self.raiz.after(0, lambda detalle=detalle: messagebox.showerror("eldelas overlay", detalle))
                 self.raiz.after(0, lambda i=i, texto=texto: self._marcar(i, texto))
-            self.raiz.after(0, lambda: self._mostrar_progreso(1, "Terminado."))
+            if not hubo_fallo:
+                self.raiz.after(0, lambda: self._mostrar_progreso(1, "Terminado."))
         except control.Cancelado:
             self.raiz.after(0, lambda: self.estado.set("Cancelado."))
         except (Exception, SystemExit) as e:
+            self.raiz.after(0, lambda: self.estado.set(f"Error: {e}"))
             self.raiz.after(0, lambda: messagebox.showerror("eldelas overlay", str(e)))
         finally:
             control.al_avanzar(None)

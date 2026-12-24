@@ -212,8 +212,8 @@ class Ventana:
         ctk.set_default_color_theme("dark-blue")
         self.raiz = ctk.CTk()
         self.raiz.title("eldelas overlay")
-        self.raiz.geometry("980x880")
-        self.raiz.minsize(860, 760)
+        self.raiz.geometry("980x920")
+        self.raiz.minsize(860, 800)
         self.raiz.configure(fg_color=FONDO)
         self.replays = []
         self.ocupado = False
@@ -312,11 +312,13 @@ class Ventana:
             marco, text="Arrastra uno o varios .osr aquí, o elígelos.",
             text_color=SUAVE, font=(FUENTE, 12), anchor="w",
         ).pack(anchor="w", padx=6)
-        self.lista = ListaNeon(marco, alto=150, seleccionable=True)
+        self.lista = ListaNeon(marco, alto=132, seleccionable=True)
         self.lista.pack(fill="both", expand=True, padx=4, pady=(8, 0))
 
-        botones = ctk.CTkFrame(marco, fg_color=FONDO, corner_radius=0)
-        botones.pack(fill="x", pady=(12, 0))
+        acciones = self._tarjeta(marco)
+        acciones.pack(fill="x", padx=4, pady=(12, 0))
+        botones = ctk.CTkFrame(acciones, fg_color=PANEL, corner_radius=0)
+        botones.pack(fill="x", padx=12, pady=10)
         self._boton(botones, "Elegir .osr", self.elegir).pack(side="left")
         self._boton(botones, "Quitar", self.quitar).pack(side="left", padx=(8, 0))
         self.boton_cancelar = self._boton(botones, "Cancelar", self.cancelar, peligro=True)
@@ -325,27 +327,33 @@ class Ventana:
         self._boton(botones, "Renderizar", lambda: self.lanzar(False), acento=True).pack(side="right", padx=(0, 8))
         self._boton(botones, "Vista previa", lambda: self.lanzar(True)).pack(side="right", padx=(0, 8))
 
-        progreso = ctk.CTkFrame(marco, fg_color=FONDO, corner_radius=0)
-        progreso.pack(fill="x", pady=(14, 0))
+        progreso = self._tarjeta(marco)
+        progreso.pack(fill="x", padx=4, pady=(12, 0))
+        interior = ctk.CTkFrame(progreso, fg_color=PANEL, corner_radius=0)
+        interior.pack(fill="x", padx=14, pady=(10, 12))
         self.estado = tk.StringVar(value="Listo para renderizar.")
-        ctk.CTkLabel(progreso, textvariable=self.estado, text_color=SUAVE, font=(FUENTE, 12), anchor="w").pack(anchor="w")
+        ctk.CTkLabel(
+            interior, textvariable=self.estado, text_color=SUAVE, font=(FUENTE, 12),
+            anchor="w", fg_color=PANEL,
+        ).pack(anchor="w")
         self.barra = ctk.CTkProgressBar(
-            progreso, height=12, corner_radius=8, fg_color=CAMPO, progress_color=CIAN, border_width=0,
+            interior, height=14, corner_radius=8, fg_color=CAMPO, progress_color=CIAN,
+            border_width=1, border_color=CIAN_OSCURO, bg_color=PANEL,
         )
-        self.barra.pack(fill="x", pady=(6, 0))
+        self.barra.pack(fill="x", pady=(8, 0))
         self.barra.set(0)
 
         ctk.CTkLabel(marco, text="Cola", text_color=TEXTO, font=(FUENTE, 16, "bold"), anchor="w").pack(
             anchor="w", padx=6, pady=(14, 4)
         )
-        self.cola = ListaNeon(marco, alto=120, seleccionable=False)
-        self.cola.pack(fill="both", expand=True, padx=4, pady=(0, 4))
+        self.cola = ListaNeon(marco, alto=110, seleccionable=False)
+        self.cola.pack(fill="x", padx=4, pady=(0, 4))
 
     def _armar_config(self, marco):
-        pie = ctk.CTkFrame(marco, fg_color=FONDO, corner_radius=0)
-        pie.pack(side="bottom", fill="x", pady=(12, 4))
-        casillas = ctk.CTkFrame(pie, fg_color=FONDO, corner_radius=0)
-        casillas.pack(fill="x", pady=(0, 10))
+        pie = self._tarjeta(marco)
+        pie.pack(side="bottom", fill="x", padx=4, pady=(12, 4))
+        casillas = ctk.CTkFrame(pie, fg_color=PANEL, corner_radius=0)
+        casillas.pack(fill="x", padx=12, pady=(10, 8))
         self.outro = tk.BooleanVar(value=bool(self.cfg.get("outro", True)))
         self.congelar = tk.BooleanVar(value=bool(self.cfg.get("congelar_inicio")))
         self.exportar_cfg = tk.BooleanVar(value=bool(self.cfg.get("exportar_intro_outro")))
@@ -358,17 +366,19 @@ class Ventana:
                 casillas, text=texto, variable=var,
                 fg_color=ROSA, hover_color=ROSA_OSCURO, border_color=CIAN,
                 checkmark_color="#1a0610", text_color=TEXTO, font=(FUENTE, 12),
+                bg_color=PANEL,
             ).pack(side="left", padx=(0, 14))
-        acciones = ctk.CTkFrame(pie, fg_color=FONDO, corner_radius=0)
-        acciones.pack(fill="x")
+        acciones = ctk.CTkFrame(pie, fg_color=PANEL, corner_radius=0)
+        acciones.pack(fill="x", padx=12, pady=(0, 10))
         self._boton(acciones, "Guardar", self.guardar_config, acento=True).pack(side="left")
         self.estado_config = tk.StringVar(value="Los cambios se usan al guardar.")
         ctk.CTkLabel(
             acciones, textvariable=self.estado_config, text_color=SUAVE, font=(FUENTE, 12),
+            fg_color=PANEL,
         ).pack(side="left", padx=(12, 0))
 
         cuerpo = ctk.CTkScrollableFrame(
-            marco, fg_color=FONDO, corner_radius=0,
+            marco, fg_color=PANEL, corner_radius=0,
             scrollbar_button_color=CIAN_OSCURO, scrollbar_button_hover_color=CIAN,
         )
         cuerpo.pack(fill="both", expand=True)
@@ -498,6 +508,7 @@ class Ventana:
             padre, text=texto, command=comando, fg_color=fondo, hover_color=hover,
             text_color=color, corner_radius=12, height=36, font=(FUENTE, 13, "bold"),
             border_width=1, border_color=CIAN if acento else CIAN_OSCURO,
+            bg_color=PANEL,
         )
 
     def agregar(self, rutas):

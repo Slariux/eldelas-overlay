@@ -1,5 +1,7 @@
 # eldelas_overlay
 
+<img src="icono.png" alt="Icono de eldelas overlay" width="96">
+
 [![Licencia: GPL-3.0](https://img.shields.io/badge/licencia-GPL--3.0-blue.svg)](LICENSE)
 ![Python 3](https://img.shields.io/badge/python-3-blue.svg)
 ![Windows](https://img.shields.io/badge/plataforma-Windows-blue.svg)
@@ -28,7 +30,7 @@ Los videos quedan en `videos/`. Cada replay tiene su propia carpeta. Si esa carp
 
 ## La ventana
 
-Haz doble clic en `render.bat` para abrirla. Tiene dos pestañas.
+Haz doble clic en `render.bat` para abrirla. Tiene dos pestañas. El icono aparece en la ventana, en la barra de título y en la barra de tareas.
 
 ### Render
 
@@ -127,6 +129,8 @@ eldelas_overlay/
 ├── requirements.txt
 ├── instalar.bat
 ├── render.bat
+├── icono.png
+├── icono.ico
 ├── src/
 │   ├── __init__.py
 │   ├── abrir_sin_consola.py

@@ -17,6 +17,16 @@ TEXTO = "#f4f1e8"
 SUAVE = "#b7c0d1"
 ACENTO = "#e2b84a"
 PELIGRO = "#d26565"
+ICONO_PNG = RAIZ / "icono.png"
+ICONO_ICO = RAIZ / "icono.ico"
+
+
+def _id_app_windows():
+    """Hace que la barra de tareas use el icono de esta ventana, no el de Python."""
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Slariux.eldelas.overlay")
+    except Exception:
+        pass
 
 WM_DROPFILES = 0x0233
 GWL_WNDPROC = -4
@@ -111,6 +121,7 @@ def _activar_arrastre(widget, al_soltar):
 class Ventana:
     def __init__(self):
         self.cfg = cargar_config(permitir_falta=True)
+        _id_app_windows()
         self.raiz = tk.Tk()
         self.raiz.title("eldelas overlay")
         self.raiz.geometry("860x780")
@@ -119,15 +130,22 @@ class Ventana:
         self.replays = []
         self.ocupado = False
         self._estilo()
+        self._poner_icono()
 
         marco = tk.Frame(self.raiz, bg=FONDO, padx=18, pady=16)
         marco.pack(fill="both", expand=True)
 
-        tk.Label(marco, text="eldelas overlay", bg=FONDO, fg=ACENTO, font=("Segoe UI", 18, "bold")).pack(anchor="w")
+        cabecera = tk.Frame(marco, bg=FONDO)
+        cabecera.pack(fill="x")
+        if self._icono_ui is not None:
+            tk.Label(cabecera, image=self._icono_ui, bg=FONDO).pack(side="left", padx=(0, 10))
+        textos = tk.Frame(cabecera, bg=FONDO)
+        textos.pack(side="left", fill="x", expand=True)
+        tk.Label(textos, text="eldelas overlay", bg=FONDO, fg=ACENTO, font=("Segoe UI", 18, "bold")).pack(anchor="w")
         tk.Label(
-            marco, text="Renderiza el replay o guarda la configuración. Los videos quedan en videos/.",
+            textos, text="Renderiza el replay o guarda la configuración. Los videos quedan en videos/.",
             bg=FONDO, fg=SUAVE, font=("Segoe UI", 10),
-        ).pack(anchor="w", pady=(0, 12))
+        ).pack(anchor="w", pady=(2, 12))
 
         self.pestanas = ttk.Notebook(marco)
         self.pestanas.pack(fill="both", expand=True)
@@ -157,6 +175,23 @@ class Ventana:
         estilo.configure(
             "Horizontal.TProgressbar", troughcolor="#10141c", background=ACENTO, bordercolor=PANEL, lightcolor=ACENTO, darkcolor=ACENTO
         )
+
+    def _poner_icono(self):
+        self._icono_ventana = None
+        self._icono_ui = None
+        if ICONO_ICO.is_file():
+            try:
+                self.raiz.iconbitmap(str(ICONO_ICO))
+            except tk.TclError:
+                pass
+        if ICONO_PNG.is_file():
+            try:
+                self._icono_ventana = tk.PhotoImage(file=str(ICONO_PNG))
+                self.raiz.iconphoto(True, self._icono_ventana)
+                self._icono_ui = self._icono_ventana.subsample(16, 16)
+            except tk.TclError:
+                self._icono_ventana = None
+                self._icono_ui = None
 
     def _armar_render(self, marco):
         opciones = tk.Frame(marco, bg=PANEL, padx=12, pady=10)

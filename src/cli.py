@@ -1,4 +1,5 @@
 """Punto de entrada CLI: renderiza uno o varios replays (.osr) con intro y outro."""
+import hashlib
 import json
 import re
 import sys
@@ -11,6 +12,11 @@ from .overlay import OUTRO
 from .video import aplicar_overlays
 
 RAIZ = Path(__file__).resolve().parent.parent
+# MAX_PATH clásico: 260 incluye el nulo final; la ruta usable mide como máximo 259.
+MAX_RUTA = 259
+MAX_COMPONENTE = 255
+RESERVA_COPIA = len(" (2)")
+MIN_RECONOCIBLE = 20
 
 
 def carpeta_salida(cfg):
@@ -23,29 +29,97 @@ def carpeta_salida(cfg):
 
 
 def nombre_seguro(texto, reserva="replay"):
-    """Quita caracteres inválidos en Windows y recorta el nombre."""
-    nombre = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", str(texto))[:150].rstrip(". ")
+    """Quita caracteres inválidos en Windows. El recorte por longitud va aparte."""
+    nombre = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", str(texto)).rstrip(". ")
     return nombre or reserva
 
 
-def carpeta_replay(replay, cfg):
+def recortar_nombre(nombre, maximo, original=None):
+    """Recorta un componente y, si lo acorta, añade una huella para no pisar otro replay."""
+    nombre = nombre_seguro(nombre)
+    original = nombre_seguro(original if original is not None else nombre)
+    maximo = min(int(maximo), MAX_COMPONENTE)
+    if maximo < 1:
+        raise SystemExit("La carpeta de salida es demasiado larga para el límite de Windows.")
+    if len(nombre) <= maximo:
+        return nombre
+    huella = hashlib.sha1(original.encode("utf-8")).hexdigest()[:8]
+    sufijo = "_" + huella
+    if maximo <= len(sufijo):
+        return huella[:maximo]
+    cuerpo = nombre[: maximo - len(sufijo)].rstrip(". ") or "r"
+    return cuerpo + sufijo
+
+
+def _cabe_ruta(ruta):
+    ruta = Path(ruta)
+    return len(str(ruta)) <= MAX_RUTA and len(ruta.name) <= MAX_COMPONENTE
+
+
+def ajustar_nombres(padre, stem, base_archivo):
+    """Acorta carpeta y, si hace falta, archivo para que la ruta quepa en Windows."""
+    padre = Path(padre)
+    stem, base_archivo = nombre_seguro(stem), nombre_seguro(base_archivo, "video")
+    extra_archivo = len(".mp4") + RESERVA_COPIA
+    disponible = MAX_RUTA - len(str(padre)) - 2
+    if disponible < 1 + extra_archivo + 1:
+        raise SystemExit(f"La carpeta de salida es demasiado larga para Windows ({padre}).")
+
+    max_base_comp = MAX_COMPONENTE - extra_archivo
+    largo_base = min(len(base_archivo), max_base_comp)
+    largo_carpeta = min(len(stem), MAX_COMPONENTE)
+
+    if largo_carpeta + largo_base + extra_archivo <= disponible:
+        max_carpeta, max_base = largo_carpeta, largo_base
+    else:
+        # Primero se acorta la carpeta para conservar el nombre del video.
+        hueco_carpeta = disponible - (largo_base + extra_archivo)
+        if hueco_carpeta >= min(MIN_RECONOCIBLE, largo_carpeta):
+            max_carpeta, max_base = min(largo_carpeta, hueco_carpeta), largo_base
+        else:
+            max_carpeta = min(largo_carpeta, MAX_COMPONENTE, max(1, disponible - extra_archivo - 1))
+            max_carpeta = min(max_carpeta, max(min(MIN_RECONOCIBLE, largo_carpeta), disponible // 2))
+            max_base = min(largo_base, max_base_comp, disponible - max_carpeta - extra_archivo)
+            if max_base < 1:
+                max_carpeta = min(largo_carpeta, max(1, disponible - extra_archivo - 1))
+                max_base = max(1, disponible - max_carpeta - extra_archivo)
+
+    return recortar_nombre(stem, max_carpeta, stem), recortar_nombre(base_archivo, max_base, base_archivo)
+
+
+def carpeta_replay(replay, cfg, base_archivo="video"):
     """Carpeta del replay: videos/<nombre del .osr>/, o carpeta_salida/<nombre>/."""
-    carpeta = carpeta_salida(cfg) / nombre_seguro(Path(replay).stem)
+    padre = carpeta_salida(cfg)
+    padre.mkdir(parents=True, exist_ok=True)
+    padre = padre.resolve()
+    nombre, _ = ajustar_nombres(padre, Path(replay).stem, base_archivo)
+    carpeta = padre / nombre
     carpeta.mkdir(parents=True, exist_ok=True)
     return carpeta
 
 
 def ruta_libre(carpeta, nombre):
     """Ruta .mp4 dentro de la carpeta, sin sobrescribir: añade (2), (3), etc."""
-    salida, n = carpeta / f"{nombre}.mp4", 2
-    while salida.exists():
-        salida, n = carpeta / f"{nombre} ({n}).mp4", n + 1
-    return salida
+    carpeta = Path(carpeta)
+    nombre = nombre_seguro(nombre, "video")
+    n = 1
+    while True:
+        candidato = nombre
+        archivo = f"{candidato}.mp4" if n == 1 else f"{candidato} ({n}).mp4"
+        while not _cabe_ruta(carpeta / archivo) and len(candidato) > 1:
+            candidato = candidato[:-1].rstrip(". ") or "r"
+            archivo = f"{candidato}.mp4" if n == 1 else f"{candidato} ({n}).mp4"
+        salida = carpeta / archivo
+        if not _cabe_ruta(salida):
+            raise SystemExit(f"La ruta de salida supera el límite de Windows: {salida}")
+        if not salida.exists():
+            return salida
+        n += 1
 
 
 def ruta_salida(mapa, carpeta):
     """Artista - Título [Dificultad].mp4 en la carpeta del replay, sin sobrescribir."""
-    nombre = nombre_seguro(f"{mapa['artista']} - {mapa['titulo']} [{mapa['dificultad']}]")
+    nombre = nombre_seguro(f"{mapa['artista']} - {mapa['titulo']} [{mapa['dificultad']}]", "video")
     return ruta_libre(carpeta, nombre)
 
 
@@ -100,8 +174,17 @@ def procesar_replay(replay, cfg, sesion=None):
         raise SystemExit(f"danser no dejó ningún video en {carpeta}")
     videos = [h for h in hechos if h.suffix.lower() == ".mp4"] or hechos
 
-    carpeta = carpeta_replay(replay, cfg)
-    salida = ruta_salida(info["mapa"], carpeta)
+    base_video = nombre_seguro(
+        f"{info['mapa']['artista']} - {info['mapa']['titulo']} [{info['mapa']['dificultad']}]",
+        "video",
+    )
+    padre = carpeta_salida(cfg)
+    padre.mkdir(parents=True, exist_ok=True)
+    padre = padre.resolve()
+    nombre_carpeta, base_video = ajustar_nombres(padre, replay.stem, base_video)
+    carpeta = padre / nombre_carpeta
+    carpeta.mkdir(parents=True, exist_ok=True)
+    salida = ruta_libre(carpeta, base_video)
     clips = None
     if cfg.get("exportar_intro_outro"):
         clips = {"intro": ruta_libre(carpeta, "intro")}

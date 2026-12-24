@@ -64,7 +64,7 @@ Carpetas y archivos solo locales (no se suben al repositorio):
 
 - `config.json` — tu configuración, con `client_id` y `client_secret`
 - `danser/` — instalación de danser (`danser-cli.exe`, ajustes y credenciales propias)
-- `videos/` — videos finales; cada replay queda en `videos/<nombre del .osr>/` (u otra carpeta padre si configuras `carpeta_salida`)
+- `videos/` — videos finales; cada replay queda en `videos/<nombre del .osr>/` (u otra carpeta padre si configuras `carpeta_salida`). Si el nombre es demasiado largo para Windows, se acorta
 - `cache/` — calculadora rosu-pp; el programa la descarga sola la primera vez que hace falta
 - `*.osr` — los replays que arrastras; no forman parte del repositorio
 
@@ -86,7 +86,7 @@ Carpetas y archivos solo locales (no se suben al repositorio):
 
 Arrastra uno o varios archivos `.osr` sobre `render.bat`.
 
-Para cada replay, el programa crea una carpeta con el nombre del `.osr` (sin la extensión) y guarda ahí el resultado:
+Para cada replay, el programa crea una carpeta con el nombre del `.osr` (sin la extensión) y guarda ahí el resultado. Si esa carpeta o el archivo harían que la ruta pase el límite clásico de Windows, se acorta el nombre y se conserva un texto reconocible. Si dos replays distintos quedarían con el mismo nombre recortado, se añade un sufijo corto para que no se pisen.
 
 - Con `exportar_intro_outro` en `false` (valor por defecto): solo el video de la replay con intro y outro, por ejemplo  
   `videos/NombreDelReplay/Artista - Título [Dificultad].mp4`
@@ -103,7 +103,7 @@ Si configuras `carpeta_salida`, esa ruta es la carpeta padre y dentro se crea la
 | `client_secret` | `""` | Secreto de tu aplicación OAuth de osu! |
 | `perfil_danser` | `""` | Nombre del perfil en `danser/settings` (vacío = `default`) |
 | `carpeta_videos` | `""` | Solo si cambiaste la carpeta de salida en danser |
-| `carpeta_salida` | `""` | Carpeta padre de los resultados (vacío = `videos/`). Dentro se crea una carpeta por cada `.osr` |
+| `carpeta_salida` | `""` | Carpeta padre de los resultados (vacío = `videos/`). Dentro se crea una carpeta por cada `.osr`; los nombres largos se acortan para caber en Windows |
 | `congelar_inicio` | `false` | Congela el primer fotograma durante la intro |
 | `outro` | `true` | Añade la pantalla de resultados animada al final |
 | `exportar_intro_outro` | `false` | Además del video completo, genera `intro.mp4` y `outro.mp4` sueltos en la carpeta del `.osr` |

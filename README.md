@@ -1,4 +1,4 @@
-# eldelas_overlay
+# eldelas overlay
 
 <img src="icono.png" alt="Icono de eldelas overlay" width="96">
 
@@ -6,87 +6,131 @@
 ![Python 3](https://img.shields.io/badge/python-3-blue.svg)
 ![Windows](https://img.shields.io/badge/plataforma-Windows-blue.svg)
 
-Renderiza replays de **osu!standard** (`.osr`) con **danser** y les añade una **intro** (4.3 s) y una **outro** (5.0 s) animadas.
+Convierte un replay de **osu!standard** (`.osr`) en un video con **intro** y **outro** animadas.
 
-Este repositorio trae el código, las plantillas y un ejemplo de configuración. **danser no se incluye**: cada persona lo descarga desde su distribución oficial.
+Abre `render.bat`, pega tus datos de osu! en **Configuración** y renderiza desde **Render**. Los videos quedan en `videos/`.
+
+**danser no viene incluido.** Cada persona lo descarga aparte.
+
+## Qué necesitas
+
+- Windows
+- Python 3, desde [python.org](https://www.python.org/)
+- osu!stable
+- [danser](https://github.com/Wieku/danser-go/releases)
+- Una aplicación OAuth de osu!
+
+`instalar.bat` instala los paquetes de Python y el Chromium de Playwright.
 
 ## Primer uso
 
-1. Instala Python 3 desde [python.org](https://www.python.org/).
-2. Clona este repositorio:
+1. Clona el repositorio y entra en la carpeta:
 
    ```text
    git clone https://github.com/Slariux/eldelas-overlay.git eldelas_overlay
    ```
 
-3. Entra en la carpeta y haz doble clic en `instalar.bat`.
-4. Descarga [danser](https://github.com/Wieku/danser-go/releases) y coloca su contenido en `danser/`. Tiene que quedar `danser/danser-cli.exe`.
-5. En **osu.ppy.sh > Ajustes > OAuth > Nueva aplicación OAuth**, crea una aplicación. La URL de callback puede quedar vacía.
-6. Haz doble clic en `render.bat`. Se abre la ventana, sin consola.
-7. Entra en la pestaña **Configuración**, pega el **Client ID** y el **Client Secret**, y pulsa **Guardar**. El secret se ve oculto; **Mostrar el secret** sirve para revisarlo. `config.json` no se sube al repositorio y no debes compartirlo.
-8. Vuelve a **Render**, elige o arrastra un `.osr` y pulsa **Renderizar**.
+2. Haz doble clic en `instalar.bat` y espera a que termine.
+3. Descarga danser y copia su contenido dentro de `danser/`. Tiene que existir `danser/danser-cli.exe`.
+4. En [osu.ppy.sh](https://osu.ppy.sh) entra en **Ajustes > OAuth > Nueva aplicación OAuth**. Crea la aplicación. La URL de callback puede quedar vacía.
+5. Haz doble clic en `render.bat`. Se abre la ventana, sin consola.
+6. Ve a **Configuración**, pega el **Client ID** y el **Client Secret**, y pulsa **Guardar**.
+7. Vuelve a **Render**, elige o arrastra un `.osr` y pulsa **Renderizar**.
 
-Los videos quedan en `videos/`. Cada replay tiene su propia carpeta. Si esa carpeta ya tiene un video, el siguiente render usa `(2)`, `(3)`, etc.
+`config.json` se crea al guardar. No lo subas al repositorio y no lo compartas: ahí quedan tu client id y tu client secret.
 
 ## La ventana
 
-Haz doble clic en `render.bat` para abrirla. Tiene dos pestañas. El icono aparece en la ventana, en la barra de título y en la barra de tareas.
+`render.bat` abre la ventana. El icono se ve en la cabecera, en la barra de título y en la barra de tareas.
+
+Hay dos pestañas: **Render** y **Configuración**.
 
 ### Render
 
-Aquí se hace el trabajo de siempre:
+Aquí se hace el video.
 
-- Eliges la plantilla y, si quieres, marcas **Exportar intro y outro sueltas**.
-- Arrastras o eliges uno o varios `.osr`.
-- **Renderizar** hace el video completo.
+- Elige la plantilla. La de serie es `neon`.
+- Marca **Exportar intro y outro sueltas** si también quieres `intro.mp4` y `outro.mp4`.
+- Arrastra uno o varios `.osr` a la ventana, o pulsa **Elegir .osr**.
+- **Quitar** saca de la lista el replay seleccionado.
 - **Vista previa** genera solo la intro y la outro, sin renderizar la partida con danser.
-- La barra y el texto de estado dicen qué está haciendo el programa.
-- **Cancelar** detiene el render en curso y la cola. Después puedes volver a usar la ventana.
-- Si algo falla, el error aparece en la ventana.
+- **Renderizar** hace el video completo.
+- La barra y el texto de estado dicen en qué paso va.
+- **Cancelar** detiene el trabajo en curso y la cola. Después puedes volver a usar la ventana.
+- **Cola** muestra cada replay: pendiente, en curso, terminó, falló o cancelado.
 
-Durante el render no se abren consolas vacías de los procesos internos. Al lanzar un render se guardan la plantilla y la exportación de intro y outro. El resto de la configuración se cambia en la otra pestaña.
+Si falta el client id o el client secret, la ventana te lleva a **Configuración**. Si algo falla, el error aparece en la ventana.
+
+Al lanzar un render o una vista previa se guardan la plantilla y la casilla de exportar intro y outro. El resto se cambia en **Configuración**.
 
 ### Configuración
 
-Aquí ves y guardas todas las opciones, sin editar `config.json` a mano.
+Aquí ves y guardas todas las opciones. No hace falta editar `config.json` a mano.
 
 - Arriba están **Client ID** y **Client Secret**, listos para pegar.
-- El secret va oculto, con la opción de mostrarlo.
+- El secret se ve oculto. **Mostrar el secret** sirve para revisarlo.
 - Debajo están las carpetas, el perfil de danser, la plantilla, el codificador y las casillas de outro, congelar inicio y exportar intro/outro.
 - **Guardar** escribe `config.json`. Si falta el client id o el client secret, avisa y no guarda.
 
 Las rutas vacías usan las carpetas del proyecto: `danser/` y `videos/`.
 
+Si cambias algo en esta pestaña, pulsa **Guardar** antes de renderizar.
+
 ## Si prefieres la consola
 
-Si arrastras uno o varios `.osr` sobre `render.bat`, el render sigue por consola, sin abrir la ventana. Esa consola se queda visible para ver el progreso. Los procesos internos tampoco abren consolas vacías extra. Antes hace falta haber guardado client id y client secret.
+Arrastra uno o varios `.osr` sobre `render.bat`. El render sigue por consola, sin abrir la ventana. Esa consola se queda visible para ver el progreso.
 
-## Dónde queda cada cosa
+Antes hace falta haber guardado el client id y el client secret.
 
-Para cada replay, el programa crea una carpeta con el nombre del `.osr` (sin la extensión) y guarda ahí el resultado. Si esa carpeta ya existe y contiene al menos un video, no se reutiliza: se crea otra con el mismo nombre y el sufijo `(2)`, `(3)`, etc. Una carpeta vacía o sin videos sí se puede reutilizar. Si el nombre es demasiado largo para Windows, se acorta.
+## Dónde quedan los videos
 
-- Sin exportar intro y outro sueltas: solo el video de la replay, por ejemplo  
-  `videos/NombreDelReplay/Artista - Título [Dificultad].mp4`
-- Con esa opción activada: el mismo video completo, más `intro.mp4` y `outro.mp4` en esa carpeta.
+Los resultados van a `videos/`. En esa carpeta hay un `LEEME.txt` que lo recuerda.
 
-Si configuras otra carpeta de salida, esa ruta es la carpeta padre y dentro se crea la carpeta del `.osr`. Junto al video de la replay queda un `.txt` con el jugador, el mapa y el resultado. `intro.mp4` y `outro.mp4` sueltos no llevan ese texto. La vista previa guarda `intro.mp4`, `outro.mp4` y un solo `.txt`.
+Para cada replay se crea una carpeta con el nombre del `.osr`, sin la extensión. Dentro queda:
+
+- el video de la replay, por ejemplo `Artista - Título [Dificultad].mp4`
+- un `.txt` con el jugador, el mapa y el resultado, listo para copiar al publicar
+- si pediste exportarlas, también `intro.mp4` y `outro.mp4`
+
+La vista previa guarda `intro.mp4`, `outro.mp4` y un solo `.txt`.
+
+Si esa carpeta ya tiene un video, no se pisa: se crea otra con `(2)`, `(3)`, etc. Una carpeta vacía o sin videos sí se reutiliza. Si el nombre es demasiado largo para Windows, se acorta.
+
+Si en **Configuración** pones otra carpeta de salida, esa ruta es la carpeta padre. Dentro se crea igual la carpeta del `.osr`.
 
 Si en la cola hay varios `.osr`, cada uno se procesa aunque otro falle.
 
-## Funciones
+## Problemas comunes
 
-- Lee el `.osr`, identifica el mapa por MD5 y obtiene datos del jugador y del beatmap con la API v2 de osu!.
-- Si no tienes la versión exacta del mapa, la descarga sola y comprueba que el MD5 coincida con el del replay.
-- Si el jugador no tiene perfil público, sigue el render con los datos del replay.
-- Renderiza el replay con **danser-cli**.
-- Captura la gráfica de dificultad de danser para la intro. Si esa captura falla, usa **rosu-pp** como respaldo.
-- Añade una intro animada (4.3 s, 60 fps) y, si está activada, una outro animada (5.0 s).
-- Usa la plantilla `neon` por defecto. Se puede elegir otra.
+**La ventana no abre.** Comprueba que Python 3 está instalado y que `instalar.bat` terminó bien. Luego vuelve a abrir `render.bat`.
+
+**Pide client id o client secret.** Entra en **Configuración**, pégalos y pulsa **Guardar**. Sin esos dos datos no se puede consultar la API de osu!.
+
+**No encuentra danser.** Tiene que existir `danser/danser-cli.exe`. Si danser está en otra carpeta, indícala en **Configuración > Carpeta de danser**.
+
+**Falta Chromium.** Vuelve a ejecutar `instalar.bat`. Playwright lo usa para dibujar la intro y la outro.
+
+**El mapa no está o el MD5 no coincide.** El programa intenta descargar la versión exacta del replay. Hace falta conexión a internet y que la API de osu! responda.
+
+**El jugador no tiene perfil público.** El render sigue con los datos del replay.
+
+**El video no usa la GPU.** En **Configuración**, deja el codificador en `auto`. Si no hay GPU compatible, usa CPU. `cpu` fuerza el codificador por CPU.
+
+**Quieres otro video del mismo replay.** No se sobrescribe el anterior. El nuevo queda en una carpeta con `(2)`, `(3)`, etc.
+
+**Un render se queda a medias.** Pulsa **Cancelar**. El video temporal de danser se borra al terminar o al cortar.
+
+## Qué hace el programa
+
+- Lee el `.osr`, identifica el mapa por MD5 y pide datos del jugador y del beatmap a la API v2 de osu!.
+- Si no tienes la versión exacta del mapa, la descarga y comprueba que el MD5 coincida.
+- Renderiza la partida con **danser-cli**.
+- Captura la gráfica de dificultad de danser para la intro. Si esa captura falla, usa **rosu-pp**.
+- Añade una intro de 4.3 s a 60 fps y, si está activada, una outro de 5.0 s.
 - Puede congelar el primer fotograma del gameplay mientras dura la intro.
-- Codifica con GPU NVIDIA, AMD o Intel cuando está disponible, y usa CPU si no.
+- Codifica con GPU NVIDIA, AMD o Intel cuando puede, y usa CPU si no.
 - El video sale en MP4 con H.264, yuv420p, audio AAC e índice al inicio (`faststart`).
 - No sobrescribe videos existentes.
-- Borra el video temporal que danser deja en su carpeta de salida al terminar.
 
 ## Ejemplo de la plantilla neon
 
@@ -108,17 +152,29 @@ Así se ven la intro y la outro de `neon`. GitHub muestra el GIF y el fotograma;
 
 [Ver el video de la outro](ejemplos/neon/outro.mp4) (MP4, H.264 + AAC)
 
-## Requisitos
+## Opciones
 
-- Windows
-- Python 3
-- osu!stable
-- [danser](https://github.com/Wieku/danser-go/releases)
-- Chromium de Playwright (lo instala `instalar.bat`)
+Estas opciones se editan en **Configuración**. También viven en `config.json`. `config.example.json` trae las mismas claves, con marcadores en el client id y el client secret.
 
-## Estructura
+| Clave | Por defecto | Para qué sirve |
+| :--- | :--- | :--- |
+| `client_id` | vacío | ID de tu aplicación OAuth de osu! |
+| `client_secret` | vacío | Secreto de tu aplicación OAuth de osu! |
+| `danser_dir` | vacío | Carpeta de danser. Vacío = `danser/` del proyecto |
+| `perfil_danser` | vacío | Perfil en `danser/settings`. Vacío = `default` |
+| `carpeta_videos` | vacío | Solo si cambiaste la carpeta de salida en danser |
+| `carpeta_salida` | vacío | Carpeta padre de los resultados. Vacío = `videos/` |
+| `congelar_inicio` | `false` | Congela el primer fotograma durante la intro |
+| `outro` | `true` | Añade la pantalla de resultados animada al final |
+| `exportar_intro_outro` | `false` | Además del video completo, genera `intro.mp4` y `outro.mp4` |
+| `plantilla` | `"neon"` | Nombre de la carpeta en `templates/` |
+| `codificador` | `"auto"` | `"auto"` usa GPU si hay, si no CPU. `"cpu"` fuerza CPU |
 
-Archivos versionados:
+Para añadir otra plantilla, crea una carpeta dentro de `templates/` con su propio `intro.html` y `outro.html`. Cada archivo tiene que definir `init` y `render`, igual que `neon`.
+
+## Archivos del proyecto
+
+Esto es lo que viene en el repositorio:
 
 ```text
 eldelas_overlay/
@@ -158,33 +214,13 @@ eldelas_overlay/
         └── outro.png
 ```
 
-Carpetas y archivos solo locales (no se suben al repositorio):
+Esto se queda solo en tu PC y no se sube al repositorio:
 
-- `config.json` — tu configuración, con client id y client secret
-- `danser/` — instalación de danser (`danser-cli.exe`, ajustes y credenciales propias)
-- `videos/` — videos finales, salvo `videos/LEEME.txt`
-- `cache/` — calculadora rosu-pp; el programa la descarga sola la primera vez que hace falta
-- `*.osr` — los replays que arrastras; no forman parte del repositorio
-
-## Opciones
-
-Estas opciones se editan en la pestaña **Configuración**. También viven en `config.json`.
-
-| Clave | Por defecto | Descripción |
-| :--- | :--- | :--- |
-| `client_id` | vacío | ID de tu aplicación OAuth de osu! |
-| `client_secret` | vacío | Secreto de tu aplicación OAuth de osu! |
-| `danser_dir` | vacío | Ruta de `danser` (vacío = carpeta `danser/` del proyecto) |
-| `perfil_danser` | vacío | Nombre del perfil en `danser/settings` (vacío = `default`) |
-| `carpeta_videos` | vacío | Solo si cambiaste la carpeta de salida en danser |
-| `carpeta_salida` | vacío | Carpeta padre de los resultados (vacío = `videos/`) |
-| `congelar_inicio` | `false` | Congela el primer fotograma durante la intro |
-| `outro` | `true` | Añade la pantalla de resultados animada al final |
-| `exportar_intro_outro` | `false` | Además del video completo, genera `intro.mp4` y `outro.mp4` sueltos |
-| `plantilla` | `"neon"` | Nombre de la carpeta en `templates/` |
-| `codificador` | `"auto"` | `"auto"` (GPU si hay, si no CPU) o `"cpu"` |
-
-La plantilla actual es `neon`: sus archivos están en `templates/neon/intro.html` y `templates/neon/outro.html`. Para añadir otra plantilla, crea una carpeta nueva dentro de `templates/` con su propio `intro.html` y `outro.html`. Cada archivo tiene que definir `init` y `render`, igual que `neon`.
+- `config.json`: tu configuración, con client id y client secret
+- `danser/`: la instalación de danser
+- `videos/`: los videos finales, salvo `videos/LEEME.txt`
+- `cache/`: la calculadora rosu-pp; se descarga sola la primera vez que hace falta
+- `*.osr`: los replays que uses; no forman parte del repositorio
 
 ## Licencia
 

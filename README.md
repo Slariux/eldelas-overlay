@@ -12,6 +12,26 @@ Abre `render.bat`, pega tus datos de osu! en **Configuración** y renderiza desd
 
 **danser no viene incluido.** Cada persona lo descarga aparte.
 
+## Ejemplo de la plantilla neon
+
+Así se ven la intro y la outro de `neon` después del primer uso. GitHub muestra el GIF y el fotograma; el video completo está en el enlace.
+
+### Intro
+
+![Intro de la plantilla neon](ejemplos/neon/intro.gif)
+
+![Fotograma de la intro neon](ejemplos/neon/intro.png)
+
+[Ver el video de la intro](ejemplos/neon/intro.mp4) (MP4, H.264 + AAC)
+
+### Outro
+
+![Outro de la plantilla neon](ejemplos/neon/outro.gif)
+
+![Fotograma de la outro neon](ejemplos/neon/outro.png)
+
+[Ver el video de la outro](ejemplos/neon/outro.mp4) (MP4, H.264 + AAC)
+
 ## Qué necesitas
 
 - Windows
@@ -131,26 +151,6 @@ Si en la cola hay varios `.osr`, cada uno se procesa aunque otro falle.
 - Codifica con GPU NVIDIA, AMD o Intel cuando puede, y usa CPU si no.
 - El video sale en MP4 con H.264, yuv420p, audio AAC e índice al inicio (`faststart`).
 - No sobrescribe videos existentes.
-
-## Ejemplo de la plantilla neon
-
-Así se ven la intro y la outro de `neon`. GitHub muestra el GIF y el fotograma; el video completo está en el enlace.
-
-### Intro
-
-![Intro de la plantilla neon](ejemplos/neon/intro.gif)
-
-![Fotograma de la intro neon](ejemplos/neon/intro.png)
-
-[Ver el video de la intro](ejemplos/neon/intro.mp4) (MP4, H.264 + AAC)
-
-### Outro
-
-![Outro de la plantilla neon](ejemplos/neon/outro.gif)
-
-![Fotograma de la outro neon](ejemplos/neon/outro.png)
-
-[Ver el video de la outro](ejemplos/neon/outro.mp4) (MP4, H.264 + AAC)
 
 ## Opciones
 

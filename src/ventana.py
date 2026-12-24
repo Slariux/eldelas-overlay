@@ -14,18 +14,19 @@ from .danser import buscar_danser
 from .osu_api import crear_sesion
 from .overlay import listar_plantillas, nombre_plantilla
 
-# Fondo oscuro de templates/neon, con acentos cian de la plantilla y rosa del icono.
-FONDO = "#05060a"
-PANEL = "#0d1520"
-PANEL_ALTO = "#142033"
-CAMPO = "#070b12"
-TEXTO = "#f4fbff"
-SUAVE = "#a6d8f5"
-CIAN = "#5ec8ff"
-CIAN_OSCURO = "#1a6f9c"
-ROSA = "#ff4fa3"
-ROSA_OSCURO = "#b0246c"
+# Colores del icono: rosa, magenta, blanco y fondo oscuro.
+FONDO = "#08060a"
+PANEL = "#140c14"
+PANEL_ALTO = "#2a1424"
+CAMPO = "#0c080e"
+TEXTO = "#ffffff"
+SUAVE = "#f3c6d6"
+ROSA = "#f84080"
+ROSA_OSCURO = "#c02058"
+MAGENTA = "#c02058"
+MAGENTA_OSCURO = "#8a1840"
 PELIGRO = "#ff5d6c"
+HOVER = "#3a1c30"
 FUENTE = "Segoe UI"
 ICONO_PNG = RAIZ / "icono.png"
 ICONO_ICO = RAIZ / "icono.ico"
@@ -125,7 +126,8 @@ def _activar_arrastre(widget, al_soltar):
 
     for hwnd in _hwnds_ventana(_hwnd_ventana(widget)):
         _enganchar(hwnd)
-    widget._drop_callbacks = guardados
+    previos = getattr(widget, "_drop_callbacks", [])
+    widget._drop_callbacks = list(previos) + guardados
 
 
 class ListaNeon:
@@ -137,8 +139,8 @@ class ListaNeon:
         self.seleccion = None
         self.marco = ctk.CTkScrollableFrame(
             padre, height=alto, fg_color=CAMPO, corner_radius=14,
-            border_width=1, border_color=CIAN_OSCURO,
-            scrollbar_button_color=CIAN_OSCURO, scrollbar_button_hover_color=CIAN,
+            border_width=1, border_color=MAGENTA,
+            scrollbar_button_color=MAGENTA, scrollbar_button_hover_color=ROSA,
         )
         self.vacio = ctk.CTkLabel(
             self.marco, text="Suelta aquí tus .osr, o elígelos.",
@@ -196,7 +198,7 @@ class ListaNeon:
             fila = ctk.CTkButton(
                 self.marco, text=texto, anchor="w",
                 fg_color=ROSA if activo else PANEL_ALTO,
-                hover_color=ROSA_OSCURO if activo else "#1c3148",
+                hover_color=ROSA_OSCURO if activo else HOVER,
                 text_color="#1a0610" if activo else TEXTO,
                 corner_radius=10, height=32, font=(FUENTE, 12),
                 command=(lambda i=i: self._elegir(i)) if self.seleccionable else None,
@@ -229,7 +231,7 @@ class Ventana:
         textos = ctk.CTkFrame(cabecera, fg_color=FONDO, corner_radius=0)
         textos.pack(side="left", fill="x", expand=True)
         ctk.CTkLabel(
-            textos, text="eldelas overlay", text_color=CIAN,
+            textos, text="eldelas overlay", text_color=ROSA,
             font=(FUENTE, 26, "bold"), anchor="w",
         ).pack(anchor="w")
         ctk.CTkLabel(
@@ -240,12 +242,12 @@ class Ventana:
 
         self.pestanas = ctk.CTkTabview(
             marco, fg_color=PANEL, corner_radius=18,
-            border_width=1, border_color=CIAN_OSCURO,
+            border_width=1, border_color=MAGENTA,
             segmented_button_fg_color=PANEL_ALTO,
             segmented_button_selected_color=ROSA,
             segmented_button_selected_hover_color=ROSA_OSCURO,
             segmented_button_unselected_color=PANEL_ALTO,
-            segmented_button_unselected_hover_color="#1c3148",
+            segmented_button_unselected_hover_color=HOVER,
             text_color=TEXTO,
             segmented_button_font=(FUENTE, 13, "bold"),
         )
@@ -256,8 +258,12 @@ class Ventana:
         self.tab_config = self.pestanas.tab("Configuración")
         self._armar_render(self.tab_render)
         self._armar_config(self.tab_config)
+        self.pestanas.configure(command=self._reenganchar_arrastre)
 
         self.raiz.after(250, lambda: _activar_arrastre(self.raiz, self.agregar))
+
+    def _reenganchar_arrastre(self):
+        self.raiz.after(80, lambda: _activar_arrastre(self.raiz, self.agregar))
 
     def _poner_icono(self):
         self._icono_ventana = None
@@ -280,7 +286,7 @@ class Ventana:
     def _tarjeta(self, padre):
         return ctk.CTkFrame(
             padre, fg_color=PANEL, corner_radius=16,
-            border_width=1, border_color=CIAN_OSCURO,
+            border_width=1, border_color=MAGENTA,
         )
 
     def _armar_render(self, marco):
@@ -293,15 +299,15 @@ class Ventana:
         self.plantilla = tk.StringVar(value=nombre_plantilla(self.cfg))
         self.combo_plantilla = ctk.CTkComboBox(
             fila, variable=self.plantilla, values=plantillas, state="readonly", width=180,
-            fg_color=CAMPO, border_color=CIAN_OSCURO, button_color=CIAN_OSCURO,
-            button_hover_color=CIAN, dropdown_fg_color=PANEL, dropdown_hover_color=PANEL_ALTO,
+            fg_color=CAMPO, border_color=MAGENTA, button_color=MAGENTA,
+            button_hover_color=ROSA, dropdown_fg_color=PANEL, dropdown_hover_color=PANEL_ALTO,
             text_color=TEXTO, corner_radius=10, font=(FUENTE, 13),
         )
         self.combo_plantilla.pack(side="left", padx=(10, 0))
         self.exportar = tk.BooleanVar(value=bool(self.cfg.get("exportar_intro_outro")))
         ctk.CTkCheckBox(
             opciones, text="Exportar intro y outro sueltas", variable=self.exportar,
-            fg_color=ROSA, hover_color=ROSA_OSCURO, border_color=CIAN,
+            fg_color=ROSA, hover_color=ROSA_OSCURO, border_color=ROSA,
             checkmark_color="#1a0610", text_color=TEXTO, font=(FUENTE, 13),
         ).pack(anchor="w", padx=14, pady=(4, 12))
 
@@ -337,8 +343,8 @@ class Ventana:
             anchor="w", fg_color=PANEL,
         ).pack(anchor="w")
         self.barra = ctk.CTkProgressBar(
-            interior, height=14, corner_radius=8, fg_color=CAMPO, progress_color=CIAN,
-            border_width=1, border_color=CIAN_OSCURO, bg_color=PANEL,
+            interior, height=14, corner_radius=8, fg_color=CAMPO, progress_color=ROSA,
+            border_width=1, border_color=MAGENTA, bg_color=PANEL,
         )
         self.barra.pack(fill="x", pady=(8, 0))
         self.barra.set(0)
@@ -364,7 +370,7 @@ class Ventana:
         ):
             ctk.CTkCheckBox(
                 casillas, text=texto, variable=var,
-                fg_color=ROSA, hover_color=ROSA_OSCURO, border_color=CIAN,
+                fg_color=ROSA, hover_color=ROSA_OSCURO, border_color=ROSA,
                 checkmark_color="#1a0610", text_color=TEXTO, font=(FUENTE, 12),
                 bg_color=PANEL,
             ).pack(side="left", padx=(0, 14))
@@ -379,7 +385,7 @@ class Ventana:
 
         cuerpo = ctk.CTkScrollableFrame(
             marco, fg_color=PANEL, corner_radius=0,
-            scrollbar_button_color=CIAN_OSCURO, scrollbar_button_hover_color=CIAN,
+            scrollbar_button_color=MAGENTA, scrollbar_button_hover_color=ROSA,
         )
         cuerpo.pack(fill="both", expand=True)
 
@@ -397,7 +403,7 @@ class Ventana:
         fila_id.pack(fill="x", padx=14, pady=(12, 0))
         ctk.CTkLabel(fila_id, text="Client ID", text_color=TEXTO, font=(FUENTE, 13, "bold"), width=120, anchor="w").pack(side="left")
         self.entrada_id = ctk.CTkEntry(
-            fila_id, textvariable=self.client_id, fg_color=CAMPO, border_color=CIAN_OSCURO,
+            fila_id, textvariable=self.client_id, fg_color=CAMPO, border_color=MAGENTA,
             text_color=TEXTO, corner_radius=10, height=36, font=(FUENTE, 13),
         )
         self.entrada_id.pack(side="left", fill="x", expand=True)
@@ -405,13 +411,13 @@ class Ventana:
         fila_secret.pack(fill="x", padx=14, pady=(10, 0))
         ctk.CTkLabel(fila_secret, text="Client Secret", text_color=TEXTO, font=(FUENTE, 13, "bold"), width=120, anchor="w").pack(side="left")
         self.entrada_secret = ctk.CTkEntry(
-            fila_secret, textvariable=self.client_secret, show="*", fg_color=CAMPO, border_color=CIAN_OSCURO,
+            fila_secret, textvariable=self.client_secret, show="*", fg_color=CAMPO, border_color=MAGENTA,
             text_color=TEXTO, corner_radius=10, height=36, font=(FUENTE, 13),
         )
         self.entrada_secret.pack(side="left", fill="x", expand=True)
         ctk.CTkCheckBox(
             claves, text="Mostrar el secret", variable=self.mostrar_secret, command=self._ver_secret,
-            fg_color=ROSA, hover_color=ROSA_OSCURO, border_color=CIAN,
+            fg_color=ROSA, hover_color=ROSA_OSCURO, border_color=ROSA,
             checkmark_color="#1a0610", text_color=TEXTO, font=(FUENTE, 12),
         ).pack(anchor="w", padx=14, pady=(8, 12))
 
@@ -443,7 +449,7 @@ class Ventana:
         fila.pack(fill="x", padx=14, pady=(10, 0))
         ctk.CTkLabel(fila, text=etiqueta, text_color=TEXTO, font=(FUENTE, 13), width=140, anchor="w").pack(side="left")
         ctk.CTkEntry(
-            fila, textvariable=variable, fg_color=CAMPO, border_color=CIAN_OSCURO,
+            fila, textvariable=variable, fg_color=CAMPO, border_color=MAGENTA,
             text_color=TEXTO, corner_radius=10, height=34, font=(FUENTE, 12),
         ).pack(side="left", fill="x", expand=True, padx=(8, 8))
         ctk.CTkLabel(fila, text=ayuda, text_color=SUAVE, font=(FUENTE, 11)).pack(side="left")
@@ -459,8 +465,8 @@ class Ventana:
         ctk.CTkLabel(fila, text=etiqueta, text_color=TEXTO, font=(FUENTE, 13), width=140, anchor="w").pack(side="left")
         ctk.CTkComboBox(
             fila, variable=variable, values=list(valores), state="readonly", width=180,
-            fg_color=CAMPO, border_color=CIAN_OSCURO, button_color=CIAN_OSCURO,
-            button_hover_color=CIAN, dropdown_fg_color=PANEL, dropdown_hover_color=PANEL_ALTO,
+            fg_color=CAMPO, border_color=MAGENTA, button_color=MAGENTA,
+            button_hover_color=ROSA, dropdown_fg_color=PANEL, dropdown_hover_color=PANEL_ALTO,
             text_color=TEXTO, corner_radius=10, font=(FUENTE, 13),
         ).pack(side="left", padx=(8, 0))
         if etiqueta == "Codificador":
@@ -503,11 +509,11 @@ class Ventana:
         elif peligro:
             fondo, hover, color = PELIGRO, "#ff7b87", TEXTO
         else:
-            fondo, hover, color = PANEL_ALTO, "#1c3148", TEXTO
+            fondo, hover, color = PANEL_ALTO, HOVER, TEXTO
         return ctk.CTkButton(
             padre, text=texto, command=comando, fg_color=fondo, hover_color=hover,
             text_color=color, corner_radius=12, height=36, font=(FUENTE, 13, "bold"),
-            border_width=1, border_color=CIAN if acento else CIAN_OSCURO,
+            border_width=1, border_color=ROSA if acento else MAGENTA,
             bg_color=PANEL,
         )
 

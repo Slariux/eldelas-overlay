@@ -17,6 +17,7 @@ MAX_RUTA = 259
 MAX_COMPONENTE = 255
 RESERVA_COPIA = len(" (2)")
 MIN_RECONOCIBLE = 20
+EXT_VIDEO = {".mp4", ".mkv", ".webm", ".avi", ".mov"}
 
 
 def carpeta_salida(cfg):
@@ -87,13 +88,71 @@ def ajustar_nombres(padre, stem, base_archivo):
     return recortar_nombre(stem, max_carpeta, stem), recortar_nombre(base_archivo, max_base, base_archivo)
 
 
+def carpeta_tiene_video(carpeta):
+    """True si la carpeta existe y guarda al menos un video."""
+    carpeta = Path(carpeta)
+    if not carpeta.is_dir():
+        return False
+    try:
+        return any(h.is_file() and h.suffix.lower() in EXT_VIDEO for h in carpeta.iterdir())
+    except OSError:
+        return False
+
+
+def _max_nombre_carpeta(padre, base_archivo):
+    """Largo máximo de la carpeta del replay para que el video quepa en Windows."""
+    padre = Path(padre)
+    base_archivo = nombre_seguro(base_archivo, "video")
+    extra = len(".mp4") + RESERVA_COPIA
+    disponible = MAX_RUTA - len(str(padre)) - 2 - len(base_archivo) - extra
+    return min(MAX_COMPONENTE, disponible)
+
+
+def nombre_carpeta_con_sufijo(nombre, n, padre, base_archivo):
+    """Añade (2), (3), etc. y acorta el nombre si la ruta no cabe en Windows."""
+    nombre = nombre_seguro(nombre)
+    if n <= 1:
+        return nombre
+    sufijo = f" ({n})"
+    maximo = _max_nombre_carpeta(padre, base_archivo)
+    if maximo < len(sufijo) + 1:
+        raise SystemExit("La carpeta de salida es demasiado larga para el límite de Windows.")
+    if len(nombre) + len(sufijo) <= maximo:
+        return nombre + sufijo
+    huella = ""
+    cuerpo = nombre
+    if len(nombre) >= 9 and nombre[-9] == "_" and all(c in "0123456789abcdef" for c in nombre[-8:]):
+        huella = nombre[-9:]
+        cuerpo = nombre[:-9]
+    hueco = maximo - len(sufijo) - len(huella)
+    if hueco < 1:
+        return (nombre[: max(1, maximo - len(sufijo))].rstrip(". ") or "r") + sufijo
+    return (cuerpo[:hueco].rstrip(". ") or "r") + huella + sufijo
+
+
+def elegir_carpeta_replay(padre, nombre, base_archivo="video"):
+    """Reutiliza la carpeta del .osr si está vacía o sin videos; si ya hay video, usa (2), (3), etc."""
+    padre = Path(padre)
+    n = 1
+    while n < 10000:
+        candidato = nombre_carpeta_con_sufijo(nombre, n, padre, base_archivo)
+        carpeta = padre / candidato
+        archivo = f"{nombre_seguro(base_archivo, 'video')} (2).mp4"
+        if len(candidato) > MAX_COMPONENTE or not _cabe_ruta(carpeta / archivo):
+            raise SystemExit(f"La ruta de salida supera el límite de Windows: {carpeta}")
+        if not carpeta_tiene_video(carpeta):
+            return carpeta
+        n += 1
+    raise SystemExit("No queda un nombre libre para la carpeta del replay.")
+
+
 def carpeta_replay(replay, cfg, base_archivo="video"):
-    """Carpeta del replay: videos/<nombre del .osr>/, o carpeta_salida/<nombre>/."""
+    """Carpeta del replay: videos/<nombre del .osr>/, o la siguiente libre si ya hay video."""
     padre = carpeta_salida(cfg)
     padre.mkdir(parents=True, exist_ok=True)
     padre = padre.resolve()
-    nombre, _ = ajustar_nombres(padre, Path(replay).stem, base_archivo)
-    carpeta = padre / nombre
+    nombre, base_archivo = ajustar_nombres(padre, Path(replay).stem, base_archivo)
+    carpeta = elegir_carpeta_replay(padre, nombre, base_archivo)
     carpeta.mkdir(parents=True, exist_ok=True)
     return carpeta
 
@@ -182,7 +241,7 @@ def procesar_replay(replay, cfg, sesion=None):
     padre.mkdir(parents=True, exist_ok=True)
     padre = padre.resolve()
     nombre_carpeta, base_video = ajustar_nombres(padre, replay.stem, base_video)
-    carpeta = padre / nombre_carpeta
+    carpeta = elegir_carpeta_replay(padre, nombre_carpeta, base_video)
     carpeta.mkdir(parents=True, exist_ok=True)
     salida = ruta_libre(carpeta, base_video)
     clips = None

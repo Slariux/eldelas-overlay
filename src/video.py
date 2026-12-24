@@ -235,6 +235,26 @@ def _codificar_secuencia(ffmpeg, carpeta_png, salida, ancho, alto, cfg):
     )
 
 
+def exportar_vista_previa(info, intro_salida, outro_salida, cfg, ancho=1920, alto=1080):
+    """Genera solo la intro y la outro, sin el video de la partida."""
+    import imageio_ffmpeg
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    plantilla = nombre_plantilla(cfg)
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        print("Dibujando la intro...")
+        generar_intro(info, tmp_path, ancho, plantilla)
+        _codificar_secuencia(ffmpeg, tmp_path, intro_salida, ancho, alto, cfg)
+        print("  Intro:", intro_salida)
+        if outro_salida and info.get("final"):
+            print("Dibujando la outro...")
+            fin = tmp_path / "outro"
+            fin.mkdir()
+            renderizar_cuadros(info, fin, ancho, "outro.html", OUTRO, plantilla)
+            _codificar_secuencia(ffmpeg, fin, outro_salida, ancho, alto, cfg)
+            print("  Outro:", outro_salida)
+
+
 def aplicar_overlays(video, info, salida, cfg, clips=None):
     import imageio_ffmpeg  # ffmpeg completo, no el recortado de danser
     ffmpeg, ffprobe = imageio_ffmpeg.get_ffmpeg_exe(), buscar_programa(cfg, "ffprobe")

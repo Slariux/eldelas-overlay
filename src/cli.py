@@ -9,7 +9,7 @@ from pathlib import Path
 from .danser import buscar_danser, buscar_programa, capturar_curva, construir_resumen_final, ejecutar, extraer_estrellas
 from .osu_api import crear_sesion, obtener_datos
 from .overlay import OUTRO, carpeta_plantilla, nombre_plantilla
-from .video import aplicar_overlays
+from .video import aplicar_overlays, exportar_vista_previa
 
 RAIZ = Path(__file__).resolve().parent.parent
 # MAX_PATH clásico: 260 incluye el nulo final; la ruta usable mide como máximo 259.
@@ -182,6 +182,64 @@ def ruta_salida(mapa, carpeta):
     return ruta_libre(carpeta, nombre)
 
 
+def guardar_opciones(plantilla, exportar_intro_outro):
+    """Guarda plantilla y exportación sin borrar las demás claves de config.json."""
+    cfg = cargar_config()
+    cfg["plantilla"] = str(plantilla or "neon").strip() or "neon"
+    cfg["exportar_intro_outro"] = bool(exportar_intro_outro)
+    (RAIZ / "config.json").write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return cfg
+
+
+def texto_publicacion(info):
+    """Texto con jugador, mapa y resultado, listo para copiar al publicar."""
+    jugador = info.get("jugador") or {}
+    mapa = info.get("mapa") or {}
+    play = info.get("final") or info.get("play") or {}
+    mods = play.get("mods") or mapa.get("mods") or []
+    if isinstance(mods, str):
+        mods_txt = mods
+    else:
+        mods_txt = " ".join(mods) if mods else "NM"
+    lineas = [
+        str(jugador.get("nombre") or "jugador"),
+        f"{mapa.get('artista', '')} - {mapa.get('titulo', '')} [{mapa.get('dificultad', '')}]".strip(" -"),
+    ]
+    if mapa.get("mapper"):
+        lineas.append(f"Mapeado por {mapa['mapper']}")
+    resultado = []
+    if play.get("grado"):
+        resultado.append(str(play["grado"]))
+    if play.get("pp"):
+        resultado.append(f"{round(play['pp'])}pp")
+    if play.get("acc") is not None:
+        resultado.append(f"{float(play['acc']):.2f}%")
+    if play.get("combo") is not None:
+        combo = f"{play['combo']}x"
+        if play.get("max_combo"):
+            combo = f"{play['combo']}/{play['max_combo']}x"
+        resultado.append(combo)
+    resultado.append(mods_txt)
+    lineas.append(" · ".join(resultado))
+    if play.get("score") is not None:
+        lineas.append(
+            f"Score {play['score']} · 300: {play.get('n300', 0)} · 100: {play.get('n100', 0)} · "
+            f"50: {play.get('n50', 0)} · miss: {play.get('miss', 0)}"
+        )
+    return "\n".join(lineas) + "\n"
+
+
+def guardar_texto(video, info):
+    """Escribe el texto de publicación junto al video, con el mismo nombre."""
+    video = Path(video)
+    destino = video.with_suffix(".txt")
+    if not _cabe_ruta(destino):
+        destino = video.parent / "publicacion.txt"
+    destino.write_text(texto_publicacion(info), encoding="utf-8")
+    print("Listo:", destino)
+    return destino
+
+
 def cargar_config():
     ruta = RAIZ / "config.json"
     if not ruta.is_file():
@@ -268,27 +326,94 @@ def procesar_replay(replay, cfg, sesion=None):
     for h in hechos:
         h.unlink(missing_ok=True)
     print("Listo:", salida)
+    guardar_texto(salida, info)
     if clips:
         for extra in clips.values():
             print("Listo:", extra)
+            guardar_texto(extra, info)
+    return carpeta
+
+
+def generar_vista_previa(replay, cfg, sesion=None):
+    """Genera intro y outro del replay sin renderizar la partida con danser."""
+    replay = Path(replay).resolve()
+    if not replay.is_file():
+        raise SystemExit(f"No encuentro el replay: {replay}")
+    if replay.suffix.lower() != ".osr":
+        raise SystemExit(f"Solo se aceptan archivos .osr: {replay.name}")
+    carpeta_plantilla(nombre_plantilla(cfg))
+    print(f"\n== Vista previa: {replay.name}\nBuscando datos en osu!...")
+    info = obtener_datos(replay, cfg, sesion)
+    info["final"] = construir_resumen_final(info, "")
+    base_video = nombre_seguro(
+        f"{info['mapa']['artista']} - {info['mapa']['titulo']} [{info['mapa']['dificultad']}]",
+        "video",
+    )
+    padre = carpeta_salida(cfg)
+    padre.mkdir(parents=True, exist_ok=True)
+    padre = padre.resolve()
+    nombre_carpeta, base_video = ajustar_nombres(padre, replay.stem, base_video)
+    carpeta = elegir_carpeta_replay(padre, nombre_carpeta, base_video)
+    carpeta.mkdir(parents=True, exist_ok=True)
+    intro = ruta_libre(carpeta, "intro")
+    outro = ruta_libre(carpeta, "outro") if cfg.get("outro", True) else None
+    try:
+        exportar_vista_previa(info, intro, outro, cfg)
+    except Exception:
+        intro.unlink(missing_ok=True)
+        if outro:
+            outro.unlink(missing_ok=True)
+        raise
+    print("Listo:", intro)
+    guardar_texto(intro, info)
+    if outro:
+        print("Listo:", outro)
+        guardar_texto(outro, info)
+    return carpeta
+
+
+def procesar_cola(rutas, cfg, sesion=None, vista_previa=False):
+    """Procesa varios .osr. Un fallo no detiene el resto."""
+    resultados = []
+    total = len(rutas)
+    for i, ruta in enumerate(rutas, 1):
+        print(f"\nCola {i}/{total}: {Path(ruta).name}")
+        try:
+            if vista_previa:
+                generar_vista_previa(ruta, cfg, sesion)
+            else:
+                procesar_replay(ruta, cfg, sesion)
+            resultados.append((str(ruta), True, ""))
+            print(f"Cola {i}/{total}: terminó")
+        except (Exception, SystemExit) as e:
+            resultados.append((str(ruta), False, str(e)))
+            print(f"Cola {i}/{total}: falló ({e})")
+    print("\nResumen de la cola:")
+    for ruta, ok, error in resultados:
+        nombre = Path(ruta).name
+        if ok:
+            print(f"  terminó: {nombre}")
+        else:
+            print(f"  falló: {nombre} ({error})")
+    return resultados
 
 
 def main(argv=None):
-    args = sys.argv[1:] if argv is None else argv
+    args = sys.argv[1:] if argv is None else list(argv)
+    vista_previa = "--vista-previa" in args
+    args = [a for a in args if a != "--vista-previa"]
     if not args:
-        raise SystemExit("Arrastra uno o varios .osr sobre render.bat")
+        from .ventana import abrir_ventana
+        abrir_ventana()
+        return
     cfg = cargar_config()
-    cfg["danser_dir"] = buscar_danser(cfg, RAIZ)
-    print("danser:", cfg["danser_dir"])
-    for r in args:
-        ruta = Path(r)
-        if not ruta.is_file():
-            raise SystemExit(f"No encuentro el replay: {ruta}")
-        if ruta.suffix.lower() != ".osr":
-            raise SystemExit(f"Solo se aceptan archivos .osr: {ruta.name}")
+    if not vista_previa:
+        cfg["danser_dir"] = buscar_danser(cfg, RAIZ)
+        print("danser:", cfg["danser_dir"])
     sesion = crear_sesion(cfg)
-    for r in args:
-        procesar_replay(r, cfg, sesion)
+    resultados = procesar_cola(args, cfg, sesion, vista_previa=vista_previa)
+    if any(not ok for _, ok, _ in resultados):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

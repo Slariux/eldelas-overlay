@@ -64,6 +64,17 @@ def nombre_plantilla(cfg=None):
     return nombre or PLANTILLA_POR_DEFECTO
 
 
+def listar_plantillas():
+    """Nombres de carpetas en templates/ que tienen intro.html y outro.html."""
+    if not PLANTILLAS.is_dir():
+        return [PLANTILLA_POR_DEFECTO]
+    nombres = []
+    for carpeta in sorted(PLANTILLAS.iterdir()):
+        if carpeta.is_dir() and (carpeta / "intro.html").is_file() and (carpeta / "outro.html").is_file():
+            nombres.append(carpeta.name)
+    return nombres or [PLANTILLA_POR_DEFECTO]
+
+
 def carpeta_plantilla(nombre=None):
     """Carpeta templates/<nombre>/ con intro.html y outro.html."""
     nombre = str(nombre or PLANTILLA_POR_DEFECTO).strip() or PLANTILLA_POR_DEFECTO

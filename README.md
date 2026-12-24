@@ -74,7 +74,7 @@ Aquí se hace el video.
 - Arrastra uno o varios `.osr` a la ventana, o pulsa **Elegir .osr**.
 - **Quitar** saca de la lista el replay seleccionado.
 - **Vista previa** genera solo la intro y la outro, sin renderizar la partida con danser.
-- **Renderizar** hace el video completo.
+- **Renderizar** hace el video completo. Si la cola termina con algún video bien, se abre la carpeta de salida.
 - La barra y el texto de estado dicen en qué paso va.
 - **Cancelar** detiene el trabajo en curso y la cola. Después puedes volver a usar la ventana.
 - **Cola** muestra cada replay: pendiente, en curso, terminó, falló o cancelado.

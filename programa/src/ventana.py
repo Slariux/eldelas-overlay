@@ -1,5 +1,6 @@
 """Ventana moderna con pestañas Render y Configuración."""
 import ctypes
+import os
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -9,7 +10,7 @@ import customtkinter as ctk
 from PIL import Image
 
 from . import control
-from .cli import RAIZ, cargar_config, guardar_configuracion, guardar_opciones, procesar_cola
+from .cli import RAIZ, cargar_config, carpeta_salida, guardar_configuracion, guardar_opciones, procesar_cola
 from .danser import buscar_danser
 from .osu_api import crear_sesion
 from .overlay import listar_plantillas, nombre_plantilla
@@ -593,6 +594,7 @@ class Ventana:
             sesion = crear_sesion(cfg)
             total = len(rutas)
             hubo_fallo = False
+            hubo_exito = False
             for i, ruta in enumerate(rutas):
                 if control.cancelado():
                     raise control.Cancelado("Render cancelado.")
@@ -608,6 +610,7 @@ class Ventana:
                     raise
                 ok = parcial[0][1]
                 if ok:
+                    hubo_exito = True
                     texto = f"terminó: {Path(ruta).name}"
                 else:
                     hubo_fallo = True
@@ -618,6 +621,8 @@ class Ventana:
                 self.raiz.after(0, lambda i=i, texto=texto: self._marcar(i, texto))
             if not hubo_fallo:
                 self.raiz.after(0, lambda: self._mostrar_progreso(1, "Terminado."))
+            if hubo_exito and not vista_previa:
+                self.raiz.after(0, lambda cfg=dict(cfg): self._abrir_salida(cfg))
         except control.Cancelado:
             self.raiz.after(0, lambda: self.estado.set("Cancelado."))
         except (Exception, SystemExit) as e:
@@ -630,6 +635,15 @@ class Ventana:
     def _marcar(self, indice, texto):
         self.cola.delete(indice)
         self.cola.insert(indice, texto)
+
+    def _abrir_salida(self, cfg):
+        """Abre la carpeta padre de los videos cuando la cola termina con algún render bien."""
+        try:
+            carpeta = carpeta_salida(cfg)
+            carpeta.mkdir(parents=True, exist_ok=True)
+            os.startfile(carpeta)
+        except OSError:
+            pass
 
     def _libre(self):
         self.ocupado = False

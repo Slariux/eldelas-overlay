@@ -16,44 +16,88 @@ GWL_WNDPROC = -4
 
 def _hwnd_ventana(widget):
     widget.update_idletasks()
+    user32, _shell32 = _preparar_apis()
     hwnd = widget.winfo_id()
-    padre = ctypes.windll.user32.GetParent(hwnd)
+    padre = user32.GetParent(hwnd)
     return padre or hwnd
 
 
-def _activar_arrastre(widget, al_soltar):
-    """Acepta .osr arrastrados sobre la ventana, sin paquetes extra."""
-    hwnd = _hwnd_ventana(widget)
+def _preparar_apis():
     user32 = ctypes.windll.user32
     shell32 = ctypes.windll.shell32
+    user32.GetParent.restype = ctypes.c_void_p
+    user32.GetParent.argtypes = [ctypes.c_void_p]
     user32.GetWindowLongPtrW.restype = ctypes.c_void_p
+    user32.GetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int]
     user32.SetWindowLongPtrW.restype = ctypes.c_void_p
+    user32.SetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
     user32.CallWindowProcW.restype = ctypes.c_ssize_t
     user32.CallWindowProcW.argtypes = [
         ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t
     ]
-    shell32.DragAcceptFiles(hwnd, True)
+    user32.EnumChildWindows.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ssize_t]
+    shell32.DragAcceptFiles.argtypes = [ctypes.c_void_p, ctypes.c_bool]
+    shell32.DragQueryFileW.restype = ctypes.c_uint
+    shell32.DragQueryFileW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_wchar_p, ctypes.c_uint]
+    shell32.DragFinish.argtypes = [ctypes.c_void_p]
+    return user32, shell32
+
+
+def _hwnds_ventana(hwnd):
+    """La ventana principal y todos sus controles: el arrastre cae sobre el control de debajo."""
+    user32, _shell32 = _preparar_apis()
+    hwnds = [hwnd]
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_ssize_t)
+    def _agregar(hijo, _lparam):
+        hwnds.append(hijo)
+        return True
+
+    user32.EnumChildWindows(hwnd, _agregar, 0)
+    return hwnds
+
+
+def _rutas_soltadas(hdrop):
+    _user32, shell32 = _preparar_apis()
+    cantidad = shell32.DragQueryFileW(hdrop, 0xFFFFFFFF, None, 0)
+    rutas = []
+    for i in range(cantidad):
+        largo = shell32.DragQueryFileW(hdrop, i, None, 0) + 1
+        buf = ctypes.create_unicode_buffer(largo)
+        shell32.DragQueryFileW(hdrop, i, buf, largo)
+        rutas.append(buf.value)
+    return rutas
+
+
+def _activar_arrastre(widget, al_soltar):
+    """Acepta .osr arrastrados sobre la ventana y sus controles, sin paquetes extra."""
+    user32, shell32 = _preparar_apis()
     prototipo = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t)
-    anterior = user32.GetWindowLongPtrW(hwnd, GWL_WNDPROC)
+    guardados = []
 
-    def procedimiento(h, msg, wparam, lparam):
-        if msg == WM_DROPFILES:
-            cantidad = ctypes.windll.shell32.DragQueryFileW(wparam, 0xFFFFFFFF, None, 0)
-            rutas = []
-            for i in range(cantidad):
-                largo = ctypes.windll.shell32.DragQueryFileW(wparam, i, None, 0) + 1
-                buf = ctypes.create_unicode_buffer(largo)
-                ctypes.windll.shell32.DragQueryFileW(wparam, i, buf, largo)
-                rutas.append(buf.value)
-            ctypes.windll.shell32.DragFinish(wparam)
-            widget.after(0, lambda: al_soltar(rutas))
-            return 0
-        return user32.CallWindowProcW(anterior, h, msg, wparam, lparam)
+    def _enganchar(hwnd):
+        shell32.DragAcceptFiles(hwnd, True)
+        anterior = user32.GetWindowLongPtrW(hwnd, GWL_WNDPROC)
 
-    callback = prototipo(procedimiento)
-    user32.SetWindowLongPtrW(hwnd, GWL_WNDPROC, callback)
-    widget._drop_callback = callback
-    widget._drop_anterior = anterior
+        def procedimiento(h, msg, wparam, lparam):
+            if msg == WM_DROPFILES:
+                hdrop = ctypes.c_void_p(wparam)
+                try:
+                    rutas = _rutas_soltadas(hdrop)
+                finally:
+                    shell32.DragFinish(hdrop)
+                widget.after(0, lambda rutas=rutas: al_soltar(rutas))
+                return 0
+            return user32.CallWindowProcW(anterior, h, msg, wparam, lparam)
+
+        callback = prototipo(procedimiento)
+        user32.SetWindowLongPtrW(hwnd, GWL_WNDPROC, ctypes.cast(callback, ctypes.c_void_p))
+        guardados.append((callback, anterior, hwnd))
+
+    for hwnd in _hwnds_ventana(_hwnd_ventana(widget)):
+        _enganchar(hwnd)
+    # Evita que el recolector libere los WndProc mientras la ventana sigue abierta.
+    widget._drop_callbacks = guardados
 
 
 class Ventana:

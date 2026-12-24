@@ -7,5 +7,6 @@
   "carpeta_salida": "",
   "congelar_inicio": false,
   "outro": true,
+  "exportar_intro_outro": false,
   "codificador": "auto"
 }

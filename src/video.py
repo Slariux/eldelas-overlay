@@ -200,7 +200,22 @@ def _unir_por_segmentos(ffmpeg, ffprobe, video, v, largo, ancho, alto, hay_audio
     return True
 
 
-def aplicar_overlays(video, info, salida, cfg):
+def _codificar_secuencia(ffmpeg, carpeta_png, salida, ancho, alto, cfg):
+    """Codifica una secuencia PNG (intro o outro) a MP4 suelto, sin audio."""
+    modo = str(cfg.get("codificador") or "auto").lower()
+    enc = elegir_codificador(ffmpeg, "h264", None, modo)
+    subprocess.run(
+        [
+            ffmpeg, "-y", "-v", "error",
+            "-framerate", str(FPS), "-i", str(carpeta_png / "%04d.png"),
+            "-vf", f"scale={ancho}:{alto},format=yuv420p",
+            *enc, "-an", "-movflags", "+faststart", str(salida),
+        ],
+        check=True,
+    )
+
+
+def aplicar_overlays(video, info, salida, cfg, clips=None):
     import imageio_ffmpeg  # ffmpeg completo, no el recortado de danser
     ffmpeg, ffprobe = imageio_ffmpeg.get_ffmpeg_exe(), buscar_programa(cfg, "ffprobe")
     meta = json.loads(subprocess.check_output([
@@ -221,6 +236,15 @@ def aplicar_overlays(video, info, salida, cfg):
             fin = tmp_path / "outro"
             fin.mkdir()
             renderizar_cuadros(info, fin, ancho, "outro.html", OUTRO)
+
+        if clips:
+            print("Exportando intro y outro sueltos...")
+            if clips.get("intro"):
+                _codificar_secuencia(ffmpeg, tmp_path, clips["intro"], ancho, alto, cfg)
+                print("  Intro:", clips["intro"])
+            if clips.get("outro") and fin:
+                _codificar_secuencia(ffmpeg, fin, clips["outro"], ancho, alto, cfg)
+                print("  Outro:", clips["outro"])
 
         print("Uniendo al video...")
         t_union = time.time()

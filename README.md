@@ -8,6 +8,24 @@ Renderiza replays de **osu!standard** (`.osr`) con **danser** y les añade autom
 
 Este repositorio contiene el código, las plantillas y un ejemplo de configuración. **danser no se redistribuye aquí**: cada persona lo descarga desde su distribución oficial.
 
+## Funciones
+
+- Lee el `.osr`, identifica el mapa por MD5 y obtiene datos del jugador y del beatmap con la API v2 de osu!.
+- Si no tienes la versión exacta del mapa, la descarga sola: primero desde osu.ppy.sh y, si hace falta, desde espejos públicos. Comprueba que el MD5 coincida con el del replay.
+- Si el jugador no tiene perfil público (restringido o con nombre cambiado), sigue el render con los datos del replay.
+- Renderiza el replay con **danser-cli**.
+- Captura la gráfica de dificultad de danser para la intro. Si esa captura falla, usa **rosu-pp** como respaldo (se descarga una vez en `cache/rosu`).
+- Añade una **intro** animada (4.3 s, 60 fps) con datos del jugador, del mapa, mods, estrellas y la curva de dificultad.
+- Añade una **outro** animada (5.0 s) con el resultado de la partida: grado, PP, combo, precisión, mods y top plays. Se puede desactivar.
+- Puede congelar el primer fotograma del gameplay mientras dura la intro (`congelar_inicio`).
+- Codifica con GPU NVIDIA, AMD o Intel cuando está disponible, y usa CPU si no (`codificador`).
+- Une intro, gameplay y outro recodificando solo los extremos cuando el video lo permite, para no recodificar el centro.
+- Guarda cada render en una carpeta con el nombre del `.osr`, dentro de `videos/` o de `carpeta_salida`.
+- Con `exportar_intro_outro` activado, además del video completo genera `intro.mp4` y `outro.mp4` sueltos, listos para usar al editar.
+- Acepta uno o varios `.osr` en la misma ejecución.
+- No sobrescribe archivos existentes: si el nombre ya está, añade `(2)`, `(3)`, etc.
+- Borra el video temporal que danser deja en su carpeta de salida al terminar.
+
 ## Requisitos
 
 - Windows
@@ -46,8 +64,9 @@ Carpetas y archivos solo locales (no se suben al repositorio):
 
 - `config.json` — tu configuración, con `client_id` y `client_secret`
 - `danser/` — instalación de danser (`danser-cli.exe`, ajustes y credenciales propias)
-- `videos/` — videos finales exportados (u otra carpeta si configuras `carpeta_salida`)
+- `videos/` — videos finales; cada replay queda en `videos/<nombre del .osr>/` (u otra carpeta padre si configuras `carpeta_salida`)
 - `cache/` — calculadora rosu-pp; el programa la descarga sola la primera vez que hace falta
+- `*.osr` — los replays que arrastras; no forman parte del repositorio
 
 ## Instalación (una sola vez)
 
@@ -65,19 +84,29 @@ Carpetas y archivos solo locales (no se suben al repositorio):
 
 ## Uso
 
-Arrastra uno o varios archivos `.osr` sobre `render.bat`.  
-El video final se guarda en `videos/Artista - Título [Dificultad].mp4` (o en `carpeta_salida` si la indicas; si ya existe, añade `(2)`, `(3)`, etc.) y la copia temporal de `danser/videos` se elimina automáticamente al terminar.
+Arrastra uno o varios archivos `.osr` sobre `render.bat`.
+
+Para cada replay, el programa crea una carpeta con el nombre del `.osr` (sin la extensión) y guarda ahí el resultado:
+
+- Con `exportar_intro_outro` en `false` (valor por defecto): solo el video de la replay con intro y outro, por ejemplo  
+  `videos/NombreDelReplay/Artista - Título [Dificultad].mp4`
+- Con `exportar_intro_outro` en `true`: el mismo video completo, más `intro.mp4` y `outro.mp4` sueltos en esa carpeta, para añadirlos al editar.
+
+Si configuras `carpeta_salida`, esa ruta es la carpeta padre y dentro se crea la carpeta del `.osr`. Si un archivo ya existe, se añade `(2)`, `(3)`, etc. La copia temporal de danser se elimina al terminar.
 
 ## Opciones en `config.json`
 
 | Clave | Por defecto | Descripción |
 | :--- | :--- | :--- |
 | `danser_dir` | `""` | Ruta de `danser` (vacío = carpeta `danser/` del proyecto) |
+| `client_id` | `""` | ID de tu aplicación OAuth de osu! |
+| `client_secret` | `""` | Secreto de tu aplicación OAuth de osu! |
 | `perfil_danser` | `""` | Nombre del perfil en `danser/settings` (vacío = `default`) |
 | `carpeta_videos` | `""` | Solo si cambiaste la carpeta de salida en danser |
-| `carpeta_salida` | `""` | Carpeta de los videos finales (vacío = `videos/`) |
+| `carpeta_salida` | `""` | Carpeta padre de los resultados (vacío = `videos/`). Dentro se crea una carpeta por cada `.osr` |
 | `congelar_inicio` | `false` | Congela el primer fotograma durante la intro |
 | `outro` | `true` | Añade la pantalla de resultados animada al final |
+| `exportar_intro_outro` | `false` | Además del video completo, genera `intro.mp4` y `outro.mp4` sueltos en la carpeta del `.osr` |
 | `codificador` | `"auto"` | `"auto"` (prioriza GPU NVIDIA/AMD/Intel con respaldo CPU) o `"cpu"` |
 
 Para ajustar colores, tipografía o tiempos de las animaciones, edita `templates/intro.html` y `templates/outro.html`.

@@ -184,12 +184,60 @@ def ruta_salida(mapa, carpeta):
     return ruta_libre(carpeta, nombre)
 
 
+CONFIG_POR_DEFECTO = {
+    "danser_dir": "",
+    "client_id": "",
+    "client_secret": "",
+    "perfil_danser": "",
+    "carpeta_videos": "",
+    "carpeta_salida": "",
+    "congelar_inicio": False,
+    "outro": True,
+    "exportar_intro_outro": False,
+    "plantilla": "neon",
+    "codificador": "auto",
+}
+
+
+def _escribir_config(cfg):
+    (RAIZ / "config.json").write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
 def guardar_opciones(plantilla, exportar_intro_outro):
     """Guarda plantilla y exportación sin borrar las demás claves de config.json."""
-    cfg = cargar_config()
+    cfg = cargar_config(permitir_falta=True)
     cfg["plantilla"] = str(plantilla or "neon").strip() or "neon"
     cfg["exportar_intro_outro"] = bool(exportar_intro_outro)
-    (RAIZ / "config.json").write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    _escribir_config(cfg)
+    return cfg
+
+
+def guardar_configuracion(cambios):
+    """Guarda todas las opciones de la ventana. Avisa si falta un dato obligatorio."""
+    cfg = cargar_config(permitir_falta=True)
+    cfg.update(cambios)
+    faltan = []
+    if not str(cfg.get("client_id") or "").strip():
+        faltan.append("client id")
+    if not str(cfg.get("client_secret") or "").strip():
+        faltan.append("client secret")
+    if faltan:
+        raise SystemExit("Falta " + " y ".join(faltan) + ". Pégalos en Configuración y vuelve a guardar.")
+    modo = str(cfg.get("codificador") or "auto").strip().lower() or "auto"
+    if modo not in ("auto", "cpu"):
+        raise SystemExit("El codificador tiene que ser auto o cpu.")
+    cfg["client_id"] = str(cfg.get("client_id") or "").strip()
+    cfg["client_secret"] = str(cfg.get("client_secret") or "").strip()
+    cfg["danser_dir"] = str(cfg.get("danser_dir") or "").strip()
+    cfg["perfil_danser"] = str(cfg.get("perfil_danser") or "").strip()
+    cfg["carpeta_videos"] = str(cfg.get("carpeta_videos") or "").strip()
+    cfg["carpeta_salida"] = str(cfg.get("carpeta_salida") or "").strip()
+    cfg["plantilla"] = str(cfg.get("plantilla") or "neon").strip() or "neon"
+    cfg["codificador"] = modo
+    cfg["congelar_inicio"] = bool(cfg.get("congelar_inicio"))
+    cfg["outro"] = bool(cfg.get("outro", True))
+    cfg["exportar_intro_outro"] = bool(cfg.get("exportar_intro_outro"))
+    _escribir_config(cfg)
     return cfg
 
 
@@ -262,16 +310,22 @@ def guardar_texto(video, info):
     return destino
 
 
-def cargar_config():
+def cargar_config(permitir_falta=False):
     ruta = RAIZ / "config.json"
     if not ruta.is_file():
-        raise SystemExit("Falta config.json. Copia config.example.json y rellena client_id y client_secret.")
+        if permitir_falta:
+            return dict(CONFIG_POR_DEFECTO)
+        raise SystemExit("Falta config.json. Abre la ventana con render.bat y guarda client id y client secret en Configuración.")
     try:
         cfg = json.loads(ruta.read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError:
         raise SystemExit("config.json no es un JSON válido.")
     if not isinstance(cfg, dict):
         raise SystemExit("config.json debe ser un objeto JSON.")
+    if permitir_falta:
+        base = dict(CONFIG_POR_DEFECTO)
+        base.update(cfg)
+        return base
     return cfg
 
 

@@ -3,7 +3,8 @@ config.json
 
 # Binarios, caché y salidas
 danser/
-videos/
+videos/*
+!videos/LEEME.txt
 cache/
 *.osr
 *.mp4

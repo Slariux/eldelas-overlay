@@ -1,0 +1,8 @@
+Aquí quedan los videos.
+
+Cada replay se guarda en su propia carpeta, con el nombre del .osr.
+Dentro está el video final y, junto a él, un .txt para copiar al publicar.
+
+Si esa carpeta ya tiene un video, el siguiente render usa otra con (2), (3), etc.
+
+Para renderizar, abre render.bat en la carpeta del proyecto.

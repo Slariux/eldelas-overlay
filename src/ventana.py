@@ -1,4 +1,4 @@
-"""Ventana simple para elegir plantilla, exportar intro/outro y lanzar renders o vistas previas."""
+"""Ventana con pestañas Render y Configuración."""
 import ctypes
 import threading
 import tkinter as tk
@@ -6,7 +6,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from . import control
-from .cli import RAIZ, cargar_config, guardar_opciones, procesar_cola
+from .cli import RAIZ, cargar_config, guardar_configuracion, guardar_opciones, procesar_cola
 from .danser import buscar_danser
 from .osu_api import crear_sesion
 from .overlay import listar_plantillas, nombre_plantilla
@@ -110,11 +110,11 @@ def _activar_arrastre(widget, al_soltar):
 
 class Ventana:
     def __init__(self):
-        self.cfg = cargar_config()
+        self.cfg = cargar_config(permitir_falta=True)
         self.raiz = tk.Tk()
         self.raiz.title("eldelas overlay")
-        self.raiz.geometry("780x640")
-        self.raiz.minsize(680, 560)
+        self.raiz.geometry("860x780")
+        self.raiz.minsize(760, 680)
         self.raiz.configure(bg=FONDO)
         self.replays = []
         self.ocupado = False
@@ -125,21 +125,49 @@ class Ventana:
 
         tk.Label(marco, text="eldelas overlay", bg=FONDO, fg=ACENTO, font=("Segoe UI", 18, "bold")).pack(anchor="w")
         tk.Label(
-            marco, text="Elige la plantilla, arrastra los .osr y renderiza o mira la vista previa.",
+            marco, text="Renderiza el replay o guarda la configuración. Los videos quedan en videos/.",
             bg=FONDO, fg=SUAVE, font=("Segoe UI", 10),
         ).pack(anchor="w", pady=(0, 12))
 
+        self.pestanas = ttk.Notebook(marco)
+        self.pestanas.pack(fill="both", expand=True)
+        self.tab_render = tk.Frame(self.pestanas, bg=FONDO, padx=4, pady=10)
+        self.tab_config = tk.Frame(self.pestanas, bg=FONDO, padx=4, pady=10)
+        self.pestanas.add(self.tab_render, text="Render")
+        self.pestanas.add(self.tab_config, text="Configuración")
+        self._armar_render(self.tab_render)
+        self._armar_config(self.tab_config)
+
+        self.raiz.after(200, lambda: _activar_arrastre(self.raiz, self.agregar))
+
+    def _estilo(self):
+        estilo = ttk.Style(self.raiz)
+        estilo.theme_use("clam")
+        estilo.configure("TCombobox", fieldbackground="#10141c", background=PANEL, foreground=TEXTO)
+        estilo.map(
+            "TCombobox",
+            fieldbackground=[("readonly", "#10141c")],
+            foreground=[("readonly", TEXTO)],
+            selectbackground=[("readonly", "#10141c")],
+            selectforeground=[("readonly", TEXTO)],
+        )
+        estilo.configure("TNotebook", background=FONDO, borderwidth=0)
+        estilo.configure("TNotebook.Tab", background=PANEL, foreground=TEXTO, padding=(14, 6))
+        estilo.map("TNotebook.Tab", background=[("selected", ACENTO)], foreground=[("selected", "#1a1408")])
+        estilo.configure(
+            "Horizontal.TProgressbar", troughcolor="#10141c", background=ACENTO, bordercolor=PANEL, lightcolor=ACENTO, darkcolor=ACENTO
+        )
+
+    def _armar_render(self, marco):
         opciones = tk.Frame(marco, bg=PANEL, padx=12, pady=10)
         opciones.pack(fill="x")
         tk.Label(opciones, text="Plantilla", bg=PANEL, fg=TEXTO, font=("Segoe UI", 10)).grid(row=0, column=0, sticky="w")
-        plantillas = listar_plantillas()
-        actual = nombre_plantilla(self.cfg)
-        if actual not in plantillas:
-            plantillas = [actual] + plantillas
-        self.plantilla = tk.StringVar(value=actual)
-        ttk.Combobox(opciones, textvariable=self.plantilla, values=plantillas, state="readonly", width=22).grid(
-            row=0, column=1, sticky="w", padx=(10, 0)
+        plantillas = self._plantillas()
+        self.plantilla = tk.StringVar(value=nombre_plantilla(self.cfg))
+        self.combo_plantilla = ttk.Combobox(
+            opciones, textvariable=self.plantilla, values=plantillas, state="readonly", width=22
         )
+        self.combo_plantilla.grid(row=0, column=1, sticky="w", padx=(10, 0))
         self.exportar = tk.BooleanVar(value=bool(self.cfg.get("exportar_intro_outro")))
         tk.Checkbutton(
             opciones, text="Exportar intro y outro sueltas", variable=self.exportar,
@@ -179,15 +207,172 @@ class Ventana:
         )
         self.cola.pack(fill="both", expand=True)
 
-        self.raiz.after(200, lambda: _activar_arrastre(self.raiz, self.agregar))
-
-    def _estilo(self):
-        estilo = ttk.Style(self.raiz)
-        estilo.theme_use("clam")
-        estilo.configure("TCombobox", fieldbackground="#10141c", background=PANEL, foreground=TEXTO)
-        estilo.configure(
-            "Horizontal.TProgressbar", troughcolor="#10141c", background=ACENTO, bordercolor=PANEL, lightcolor=ACENTO, darkcolor=ACENTO
+    def _armar_config(self, marco):
+        pie = tk.Frame(marco, bg=FONDO)
+        pie.pack(side="bottom", fill="x", pady=(10, 0))
+        casillas = tk.Frame(pie, bg=FONDO)
+        casillas.pack(fill="x", pady=(0, 8))
+        self.outro = tk.BooleanVar(value=bool(self.cfg.get("outro", True)))
+        self.congelar = tk.BooleanVar(value=bool(self.cfg.get("congelar_inicio")))
+        self.exportar_cfg = tk.BooleanVar(value=bool(self.cfg.get("exportar_intro_outro")))
+        for texto, var in (
+            ("Añadir outro", self.outro),
+            ("Congelar el inicio", self.congelar),
+            ("Exportar intro y outro sueltas", self.exportar_cfg),
+        ):
+            tk.Checkbutton(
+                casillas, text=texto, variable=var, bg=FONDO, fg=TEXTO, selectcolor=PANEL,
+                activebackground=FONDO, activeforeground=TEXTO, font=("Segoe UI", 9),
+            ).pack(side="left", padx=(0, 12))
+        self._boton(pie, "Guardar", self.guardar_config, acento=True).pack(side="left")
+        self.estado_config = tk.StringVar(value="Los cambios se usan al guardar.")
+        tk.Label(pie, textvariable=self.estado_config, bg=FONDO, fg=SUAVE, font=("Segoe UI", 9)).pack(
+            side="left", padx=(12, 0)
         )
+
+        lienzo = tk.Canvas(marco, bg=FONDO, highlightthickness=0)
+        barra = ttk.Scrollbar(marco, orient="vertical", command=lienzo.yview)
+        lienzo.configure(yscrollcommand=barra.set)
+        barra.pack(side="right", fill="y")
+        lienzo.pack(side="left", fill="both", expand=True)
+        cuerpo = tk.Frame(lienzo, bg=FONDO)
+        cuerpo_id = lienzo.create_window((0, 0), window=cuerpo, anchor="nw")
+
+        def _ajustar(_evento=None):
+            lienzo.configure(scrollregion=lienzo.bbox("all"))
+            lienzo.itemconfigure(cuerpo_id, width=lienzo.winfo_width())
+
+        cuerpo.bind("<Configure>", _ajustar)
+        lienzo.bind("<Configure>", _ajustar)
+        marco = cuerpo
+
+        tk.Label(
+            marco, text="Pega el client id y el client secret de tu aplicación OAuth de osu!.",
+            bg=FONDO, fg=SUAVE, font=("Segoe UI", 9),
+        ).pack(anchor="w")
+
+        claves = tk.Frame(marco, bg=PANEL, padx=12, pady=10)
+        claves.pack(fill="x", pady=(8, 0))
+        self.client_id = tk.StringVar(value=str(self.cfg.get("client_id") or ""))
+        self.client_secret = tk.StringVar(value=str(self.cfg.get("client_secret") or ""))
+        self.mostrar_secret = tk.BooleanVar(value=False)
+        fila_id = tk.Frame(claves, bg=PANEL)
+        fila_id.pack(fill="x")
+        tk.Label(fila_id, text="Client ID", bg=PANEL, fg=TEXTO, font=("Segoe UI", 10), width=14, anchor="w").pack(side="left")
+        self.entrada_id = tk.Entry(
+            fila_id, textvariable=self.client_id, bg="#10141c", fg=TEXTO, insertbackground=TEXTO,
+            relief="flat", font=("Segoe UI", 11),
+        )
+        self.entrada_id.pack(side="left", fill="x", expand=True, ipady=5)
+        fila_secret = tk.Frame(claves, bg=PANEL)
+        fila_secret.pack(fill="x", pady=(8, 0))
+        tk.Label(fila_secret, text="Client Secret", bg=PANEL, fg=TEXTO, font=("Segoe UI", 10), width=14, anchor="w").pack(side="left")
+        self.entrada_secret = tk.Entry(
+            fila_secret, textvariable=self.client_secret, show="*", bg="#10141c", fg=TEXTO, insertbackground=TEXTO,
+            relief="flat", font=("Segoe UI", 11),
+        )
+        self.entrada_secret.pack(side="left", fill="x", expand=True, ipady=5)
+        tk.Checkbutton(
+            claves, text="Mostrar el secret", variable=self.mostrar_secret, command=self._ver_secret,
+            bg=PANEL, fg=TEXTO, selectcolor=FONDO, activebackground=PANEL, activeforeground=TEXTO,
+            font=("Segoe UI", 9),
+        ).pack(anchor="w", pady=(6, 0))
+
+        resto = tk.Frame(marco, bg=PANEL, padx=12, pady=10)
+        resto.pack(fill="both", expand=True, pady=(10, 0))
+        resto.columnconfigure(1, weight=1)
+        self.danser_dir = tk.StringVar(value=str(self.cfg.get("danser_dir") or ""))
+        self.perfil_danser = tk.StringVar(value=str(self.cfg.get("perfil_danser") or ""))
+        self.carpeta_videos = tk.StringVar(value=str(self.cfg.get("carpeta_videos") or ""))
+        self.carpeta_salida = tk.StringVar(value=str(self.cfg.get("carpeta_salida") or ""))
+        self.plantilla_cfg = tk.StringVar(value=nombre_plantilla(self.cfg))
+        modo = str(self.cfg.get("codificador") or "auto").strip().lower() or "auto"
+        self.codificador = tk.StringVar(value=modo if modo in ("auto", "cpu") else "auto")
+        self._fila_ruta(resto, 0, "Carpeta de danser", self.danser_dir, "Vacío = danser/ del proyecto")
+        self._fila_texto(resto, 1, "Perfil de danser", self.perfil_danser, "Vacío = default")
+        self._fila_ruta(resto, 2, "Videos de danser", self.carpeta_videos, "Vacío = carpeta videos de danser")
+        self._fila_ruta(resto, 3, "Carpeta de salida", self.carpeta_salida, "Vacío = videos/ del proyecto")
+        tk.Label(resto, text="Plantilla", bg=PANEL, fg=TEXTO, font=("Segoe UI", 10)).grid(row=4, column=0, sticky="w", pady=(8, 0))
+        self.combo_plantilla_cfg = ttk.Combobox(
+            resto, textvariable=self.plantilla_cfg, values=self._plantillas(), state="readonly", width=22
+        )
+        self.combo_plantilla_cfg.grid(row=4, column=1, sticky="w", padx=(10, 0), pady=(8, 0))
+        tk.Label(resto, text="Codificador", bg=PANEL, fg=TEXTO, font=("Segoe UI", 10)).grid(row=5, column=0, sticky="w", pady=(8, 0))
+        ttk.Combobox(
+            resto, textvariable=self.codificador, values=("auto", "cpu"), state="readonly", width=22
+        ).grid(row=5, column=1, sticky="w", padx=(10, 0), pady=(8, 0))
+
+    def _plantillas(self):
+        plantillas = listar_plantillas()
+        actual = nombre_plantilla(self.cfg)
+        if actual not in plantillas:
+            plantillas = [actual] + plantillas
+        return plantillas
+
+    def _fila_texto(self, padre, fila, etiqueta, variable, ayuda):
+        tk.Label(padre, text=etiqueta, bg=PANEL, fg=TEXTO, font=("Segoe UI", 10)).grid(
+            row=fila, column=0, sticky="w", pady=(8, 0)
+        )
+        tk.Entry(
+            padre, textvariable=variable, bg="#10141c", fg=TEXTO, insertbackground=TEXTO,
+            relief="flat", font=("Segoe UI", 10),
+        ).grid(row=fila, column=1, sticky="ew", padx=(10, 0), pady=(8, 0), ipady=3)
+        padre.columnconfigure(1, weight=1)
+        tk.Label(padre, text=ayuda, bg=PANEL, fg=SUAVE, font=("Segoe UI", 8)).grid(
+            row=fila, column=2, sticky="w", padx=(8, 0), pady=(8, 0)
+        )
+
+    def _fila_ruta(self, padre, fila, etiqueta, variable, ayuda):
+        self._fila_texto(padre, fila, etiqueta, variable, ayuda)
+        self._boton(padre, "Elegir", lambda v=variable: self._elegir_carpeta(v)).grid(
+            row=fila, column=3, sticky="w", padx=(8, 0), pady=(8, 0)
+        )
+
+    def _elegir_carpeta(self, variable):
+        ruta = filedialog.askdirectory(title="Elige una carpeta", initialdir=str(RAIZ))
+        if ruta:
+            variable.set(ruta)
+
+    def _ver_secret(self):
+        self.entrada_secret.configure(show="" if self.mostrar_secret.get() else "*")
+
+    def guardar_config(self):
+        try:
+            self.cfg = guardar_configuracion({
+                "client_id": self.client_id.get(),
+                "client_secret": self.client_secret.get(),
+                "danser_dir": self.danser_dir.get(),
+                "perfil_danser": self.perfil_danser.get(),
+                "carpeta_videos": self.carpeta_videos.get(),
+                "carpeta_salida": self.carpeta_salida.get(),
+                "plantilla": self.plantilla_cfg.get(),
+                "codificador": self.codificador.get(),
+                "outro": self.outro.get(),
+                "congelar_inicio": self.congelar.get(),
+                "exportar_intro_outro": self.exportar_cfg.get(),
+            })
+        except SystemExit as e:
+            self.estado_config.set(str(e))
+            messagebox.showerror("eldelas overlay", str(e))
+            return
+        self.plantilla.set(nombre_plantilla(self.cfg))
+        self.exportar.set(bool(self.cfg.get("exportar_intro_outro")))
+        self.estado_config.set("Configuración guardada.")
+
+    def _sincronizar_config(self):
+        self.cfg = cargar_config(permitir_falta=True)
+        self.client_id.set(str(self.cfg.get("client_id") or ""))
+        self.client_secret.set(str(self.cfg.get("client_secret") or ""))
+        self.danser_dir.set(str(self.cfg.get("danser_dir") or ""))
+        self.perfil_danser.set(str(self.cfg.get("perfil_danser") or ""))
+        self.carpeta_videos.set(str(self.cfg.get("carpeta_videos") or ""))
+        self.carpeta_salida.set(str(self.cfg.get("carpeta_salida") or ""))
+        self.plantilla_cfg.set(nombre_plantilla(self.cfg))
+        modo = str(self.cfg.get("codificador") or "auto").strip().lower() or "auto"
+        self.codificador.set(modo if modo in ("auto", "cpu") else "auto")
+        self.outro.set(bool(self.cfg.get("outro", True)))
+        self.congelar.set(bool(self.cfg.get("congelar_inicio")))
+        self.exportar_cfg.set(bool(self.cfg.get("exportar_intro_outro")))
 
     def _boton(self, padre, texto, comando, acento=False, peligro=False):
         fondo = ACENTO if acento else (PELIGRO if peligro else "#2a3346")
@@ -228,6 +413,10 @@ class Ventana:
             messagebox.showinfo("eldelas overlay", "Elige o arrastra al menos un .osr.")
             return
         try:
+            actual = cargar_config(permitir_falta=True)
+            if not str(actual.get("client_id") or "").strip() or not str(actual.get("client_secret") or "").strip():
+                self.pestanas.select(self.tab_config)
+                raise SystemExit("Falta client id o client secret. Pégalos en Configuración y pulsa Guardar.")
             self.cfg = guardar_opciones(self.plantilla.get(), self.exportar.get())
         except SystemExit as e:
             messagebox.showerror("eldelas overlay", str(e))

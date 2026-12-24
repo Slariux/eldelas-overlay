@@ -8,6 +8,10 @@ from pathlib import Path
 from .danser import buscar_programa
 from .overlay import DURACION, FPS, OUTRO, generar_intro, renderizar_cuadros
 
+# danser adelanta la pantalla de resultados respecto a largo-OUTRO, y el fondo de la
+# outro entra en fundido transparente. Se adelanta el overlay y se tapa el fondo.
+ANTICIPO_OUTRO = 0.20
+
 _CODIF_CACHE = {}
 
 
@@ -117,7 +121,8 @@ def _unir_por_segmentos(ffmpeg, ffprobe, video, v, largo, ancho, alto, hay_audio
     congelar = bool(cfg.get("congelar_inicio"))
     kfs = leer_keyframes(ffprobe, video)
     t_intro = next((t for t in kfs if t >= DURACION + 0.05), None)
-    t_outro = next((t for t in reversed(kfs) if t <= largo - OUTRO - 0.05), None) if outro_dir else None
+    inicio_outro = max(0.0, largo - OUTRO - ANTICIPO_OUTRO)
+    t_outro = next((t for t in reversed(kfs) if t <= inicio_outro), None) if outro_dir else None
     fin_medio = t_outro if t_outro is not None else largo
     if t_intro is None or (outro_dir and t_outro is None) or (fin_medio - t_intro) < 4.0:
         return False
@@ -153,8 +158,12 @@ def _unir_por_segmentos(ffmpeg, ffprobe, video, v, largo, ancho, alto, hay_audio
     partes = [s1, s2]
     # 3) Outro (t_outro .. fin)
     if outro_dir:
-        desde_rel = (largo - OUTRO) - t_outro
-        filtro3 = f"[1:v]scale={ancho}:{alto},setpts=PTS+{desde_rel:.3f}/TB[o];[0:v][o]overlay,format=yuv420p[v]"
+        desde_rel = inicio_outro - t_outro
+        filtro3 = (
+            f"[0:v]drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='gte(t,{desde_rel:.3f})'[b];"
+            f"[1:v]scale={ancho}:{alto},setpts=PTS+{desde_rel:.3f}/TB[o];"
+            f"[b][o]overlay=eof_action=repeat,format=yuv420p[v]"
+        )
         subprocess.run(
             [
                 ffmpeg, "-y", "-v", "error", "-ss", f"{t_outro:.6f}", "-i", str(video),
@@ -263,9 +272,12 @@ def aplicar_overlays(video, info, salida, cfg, clips=None):
         filtro = f"{base};[1:v]scale={ancho}:{alto}[i];[b][i]overlay=eof_action=pass"
         entradas = ["-framerate", str(FPS), "-i", str(tmp_path / "%04d.png")]
         if fin:
-            desde = largo + (DURACION if cfg.get("congelar_inicio") else 0) - OUTRO
+            desde = max(0.0, largo + (DURACION if cfg.get("congelar_inicio") else 0) - OUTRO - ANTICIPO_OUTRO)
             entradas += ["-framerate", str(FPS), "-i", str(fin / "%04d.png")]
-            filtro += f"[x];[2:v]scale={ancho}:{alto},setpts=PTS+{desde:.3f}/TB[o];[x][o]overlay"
+            filtro += (
+                f"[x];[x]drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='gte(t,{desde:.3f})'[n];"
+                f"[2:v]scale={ancho}:{alto},setpts=PTS+{desde:.3f}/TB[o];[n][o]overlay=eof_action=repeat"
+            )
         filtro += ",format=yuv420p[v]"
         modo = str(cfg.get("codificador") or "auto").lower()
         enc = elegir_codificador(ffmpeg, "h264", None, modo)

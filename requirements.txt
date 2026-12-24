@@ -1,3 +1,5 @@
 requests==2.34.2
 playwright==1.66.1
 imageio-ffmpeg==0.8.2
+customtkinter==6.0.0
+pillow==13.0.0

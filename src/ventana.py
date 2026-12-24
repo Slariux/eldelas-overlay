@@ -1,9 +1,12 @@
-"""Ventana con pestañas Render y Configuración."""
+"""Ventana moderna con pestañas Render y Configuración."""
 import ctypes
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox
+
+import customtkinter as ctk
+from PIL import Image
 
 from . import control
 from .cli import RAIZ, cargar_config, guardar_configuracion, guardar_opciones, procesar_cola
@@ -11,18 +14,18 @@ from .danser import buscar_danser
 from .osu_api import crear_sesion
 from .overlay import listar_plantillas, nombre_plantilla
 
-# Paleta de templates/neon: fondo casi negro, tarjetas azul oscuro y borde cian.
+# Fondo oscuro de templates/neon, con acentos cian de la plantilla y rosa del icono.
 FONDO = "#05060a"
 PANEL = "#0d1520"
-PANEL_ALTO = "#122033"
+PANEL_ALTO = "#142033"
 CAMPO = "#070b12"
 TEXTO = "#f4fbff"
 SUAVE = "#a6d8f5"
-ACENTO = "#5ec8ff"
-ACENTO_OSCURO = "#1a6f9c"
-BRILLO = "#7ad4ff"
+CIAN = "#5ec8ff"
+CIAN_OSCURO = "#1a6f9c"
+ROSA = "#ff4fa3"
+ROSA_OSCURO = "#b0246c"
 PELIGRO = "#ff5d6c"
-PELIGRO_OSCURO = "#8a2430"
 FUENTE = "Segoe UI"
 ICONO_PNG = RAIZ / "icono.png"
 ICONO_ICO = RAIZ / "icono.ico"
@@ -122,87 +125,139 @@ def _activar_arrastre(widget, al_soltar):
 
     for hwnd in _hwnds_ventana(_hwnd_ventana(widget)):
         _enganchar(hwnd)
-    # Evita que el recolector libere los WndProc mientras la ventana sigue abierta.
     widget._drop_callbacks = guardados
+
+
+class ListaNeon:
+    """Lista redondeada: sustituye el Listbox clásico de Windows."""
+
+    def __init__(self, padre, alto=140, seleccionable=False):
+        self.seleccionable = seleccionable
+        self.items = []
+        self.seleccion = None
+        self.marco = ctk.CTkScrollableFrame(
+            padre, height=alto, fg_color=CAMPO, corner_radius=14,
+            border_width=1, border_color=CIAN_OSCURO,
+            scrollbar_button_color=CIAN_OSCURO, scrollbar_button_hover_color=CIAN,
+        )
+        self.vacio = ctk.CTkLabel(
+            self.marco, text="Suelta aquí tus .osr, o elígelos.",
+            text_color=SUAVE, font=(FUENTE, 12),
+        )
+        self._pintar()
+
+    def pack(self, **kwargs):
+        self.marco.pack(**kwargs)
+
+    def insert(self, indice, texto):
+        if indice == "end" or indice >= len(self.items):
+            self.items.append(texto)
+        else:
+            self.items.insert(int(indice), texto)
+        self._pintar()
+
+    def delete(self, inicio, fin=None):
+        if fin == "end":
+            if inicio == 0:
+                self.items = []
+            else:
+                self.items = self.items[:inicio]
+        elif fin is None:
+            del self.items[inicio]
+        else:
+            del self.items[inicio:fin + 1]
+        if self.seleccion is not None and self.seleccion >= len(self.items):
+            self.seleccion = None
+        self._pintar()
+
+    def curselection(self):
+        if self.seleccion is None:
+            return ()
+        return (self.seleccion,)
+
+    def _elegir(self, indice):
+        if not self.seleccionable:
+            return
+        self.seleccion = indice
+        self._pintar()
+
+    def _pintar(self):
+        for hijo in self.marco.winfo_children():
+            hijo.destroy()
+        if not self.items:
+            self.vacio = ctk.CTkLabel(
+                self.marco, text="Suelta aquí tus .osr, o elígelos." if self.seleccionable else "La cola aparece al renderizar.",
+                text_color=SUAVE, font=(FUENTE, 12),
+            )
+            self.vacio.pack(anchor="w", padx=10, pady=10)
+            return
+        for i, texto in enumerate(self.items):
+            activo = self.seleccionable and self.seleccion == i
+            fila = ctk.CTkButton(
+                self.marco, text=texto, anchor="w",
+                fg_color=ROSA if activo else PANEL_ALTO,
+                hover_color=ROSA_OSCURO if activo else "#1c3148",
+                text_color="#1a0610" if activo else TEXTO,
+                corner_radius=10, height=32, font=(FUENTE, 12),
+                command=(lambda i=i: self._elegir(i)) if self.seleccionable else None,
+            )
+            fila.pack(fill="x", padx=6, pady=3)
 
 
 class Ventana:
     def __init__(self):
         self.cfg = cargar_config(permitir_falta=True)
         _id_app_windows()
-        self.raiz = tk.Tk()
+        ctk.set_appearance_mode("dark")
+        ctk.set_default_color_theme("dark-blue")
+        self.raiz = ctk.CTk()
         self.raiz.title("eldelas overlay")
-        self.raiz.geometry("940x860")
-        self.raiz.minsize(820, 740)
-        self.raiz.configure(bg=FONDO)
+        self.raiz.geometry("980x880")
+        self.raiz.minsize(860, 760)
+        self.raiz.configure(fg_color=FONDO)
         self.replays = []
         self.ocupado = False
-        self._estilo()
         self._poner_icono()
 
-        marco = tk.Frame(self.raiz, bg=FONDO, padx=22, pady=18)
-        marco.pack(fill="both", expand=True)
+        marco = ctk.CTkFrame(self.raiz, fg_color=FONDO, corner_radius=0)
+        marco.pack(fill="both", expand=True, padx=22, pady=18)
 
-        cabecera = tk.Frame(marco, bg=FONDO)
+        cabecera = ctk.CTkFrame(marco, fg_color=FONDO, corner_radius=0)
         cabecera.pack(fill="x")
         if self._icono_ui is not None:
-            tk.Label(cabecera, image=self._icono_ui, bg=FONDO).pack(side="left", padx=(0, 12))
-        textos = tk.Frame(cabecera, bg=FONDO)
+            ctk.CTkLabel(cabecera, text="", image=self._icono_ui).pack(side="left", padx=(0, 12))
+        textos = ctk.CTkFrame(cabecera, fg_color=FONDO, corner_radius=0)
         textos.pack(side="left", fill="x", expand=True)
-        tk.Label(textos, text="eldelas overlay", bg=FONDO, fg=ACENTO, font=(FUENTE, 22, "bold")).pack(anchor="w")
-        tk.Label(
+        ctk.CTkLabel(
+            textos, text="eldelas overlay", text_color=CIAN,
+            font=(FUENTE, 26, "bold"), anchor="w",
+        ).pack(anchor="w")
+        ctk.CTkLabel(
             textos, text="Renderiza el replay o guarda la configuración. Los videos quedan en videos/.",
-            bg=FONDO, fg=SUAVE, font=(FUENTE, 10),
+            text_color=SUAVE, font=(FUENTE, 13), anchor="w",
         ).pack(anchor="w", pady=(2, 0))
-        tk.Frame(marco, bg=ACENTO, height=2).pack(fill="x", pady=(12, 14))
+        ctk.CTkFrame(marco, fg_color=ROSA, height=3, corner_radius=2).pack(fill="x", pady=(12, 14))
 
-        self.pestanas = ttk.Notebook(marco)
+        self.pestanas = ctk.CTkTabview(
+            marco, fg_color=PANEL, corner_radius=18,
+            border_width=1, border_color=CIAN_OSCURO,
+            segmented_button_fg_color=PANEL_ALTO,
+            segmented_button_selected_color=ROSA,
+            segmented_button_selected_hover_color=ROSA_OSCURO,
+            segmented_button_unselected_color=PANEL_ALTO,
+            segmented_button_unselected_hover_color="#1c3148",
+            text_color=TEXTO,
+            segmented_button_font=(FUENTE, 13, "bold"),
+        )
         self.pestanas.pack(fill="both", expand=True)
-        self.tab_render = tk.Frame(self.pestanas, bg=FONDO, padx=6, pady=12)
-        self.tab_config = tk.Frame(self.pestanas, bg=FONDO, padx=6, pady=12)
-        self.pestanas.add(self.tab_render, text="  Render  ")
-        self.pestanas.add(self.tab_config, text="  Configuración  ")
+        self.pestanas.add("Render")
+        self.pestanas.add("Configuración")
+        self.tab_render = self.pestanas.tab("Render")
+        self.tab_config = self.pestanas.tab("Configuración")
         self._armar_render(self.tab_render)
         self._armar_config(self.tab_config)
 
-        self.raiz.after(200, lambda: _activar_arrastre(self.raiz, self.agregar))
-
-    def _estilo(self):
-        estilo = ttk.Style(self.raiz)
-        estilo.theme_use("clam")
-        estilo.configure(
-            "TCombobox",
-            fieldbackground=CAMPO, background=PANEL_ALTO, foreground=TEXTO,
-            arrowcolor=ACENTO, bordercolor=ACENTO_OSCURO, lightcolor=PANEL, darkcolor=PANEL,
-        )
-        estilo.map(
-            "TCombobox",
-            fieldbackground=[("readonly", CAMPO)],
-            foreground=[("readonly", TEXTO)],
-            selectbackground=[("readonly", CAMPO)],
-            selectforeground=[("readonly", TEXTO)],
-            bordercolor=[("focus", ACENTO)],
-        )
-        estilo.configure("TNotebook", background=FONDO, borderwidth=0)
-        estilo.configure(
-            "TNotebook.Tab", background=PANEL, foreground=SUAVE, padding=(18, 8),
-            font=(FUENTE, 10, "bold"), borderwidth=0,
-        )
-        estilo.map(
-            "TNotebook.Tab",
-            background=[("selected", ACENTO), ("active", PANEL_ALTO)],
-            foreground=[("selected", "#041018"), ("active", TEXTO)],
-        )
-        estilo.configure(
-            "Horizontal.TProgressbar",
-            troughcolor=CAMPO, background=ACENTO, bordercolor=ACENTO_OSCURO,
-            lightcolor=BRILLO, darkcolor=ACENTO, thickness=10,
-        )
-        estilo.configure(
-            "Vertical.TScrollbar",
-            background=PANEL_ALTO, troughcolor=CAMPO, bordercolor=FONDO,
-            arrowcolor=ACENTO, lightcolor=PANEL, darkcolor=PANEL,
-        )
+        self.raiz.after(250, lambda: _activar_arrastre(self.raiz, self.agregar))
 
     def _poner_icono(self):
         self._icono_ventana = None
@@ -216,51 +271,51 @@ class Ventana:
             try:
                 self._icono_ventana = tk.PhotoImage(file=str(ICONO_PNG))
                 self.raiz.iconphoto(True, self._icono_ventana)
-                self._icono_ui = self._icono_ventana.subsample(16, 16)
-            except tk.TclError:
+                imagen = Image.open(ICONO_PNG)
+                self._icono_ui = ctk.CTkImage(light_image=imagen, dark_image=imagen, size=(64, 64))
+            except (tk.TclError, OSError):
                 self._icono_ventana = None
                 self._icono_ui = None
 
-    def _tarjeta(self, padre, padx=14, pady=12):
-        caja = tk.Frame(
-            padre, bg=PANEL, padx=padx, pady=pady,
-            highlightthickness=2, highlightbackground=ACENTO_OSCURO, highlightcolor=ACENTO,
+    def _tarjeta(self, padre):
+        return ctk.CTkFrame(
+            padre, fg_color=PANEL, corner_radius=16,
+            border_width=1, border_color=CIAN_OSCURO,
         )
-        return caja
 
     def _armar_render(self, marco):
         opciones = self._tarjeta(marco)
-        opciones.pack(fill="x")
-        tk.Label(opciones, text="PLANTILLA", bg=PANEL, fg=SUAVE, font=(FUENTE, 8, "bold")).grid(
-            row=0, column=0, sticky="w"
-        )
+        opciones.pack(fill="x", padx=4, pady=(4, 0))
+        fila = ctk.CTkFrame(opciones, fg_color=PANEL, corner_radius=0)
+        fila.pack(fill="x", padx=14, pady=(12, 6))
+        ctk.CTkLabel(fila, text="PLANTILLA", text_color=SUAVE, font=(FUENTE, 11, "bold")).pack(side="left")
         plantillas = self._plantillas()
         self.plantilla = tk.StringVar(value=nombre_plantilla(self.cfg))
-        self.combo_plantilla = ttk.Combobox(
-            opciones, textvariable=self.plantilla, values=plantillas, state="readonly", width=22
+        self.combo_plantilla = ctk.CTkComboBox(
+            fila, variable=self.plantilla, values=plantillas, state="readonly", width=180,
+            fg_color=CAMPO, border_color=CIAN_OSCURO, button_color=CIAN_OSCURO,
+            button_hover_color=CIAN, dropdown_fg_color=PANEL, dropdown_hover_color=PANEL_ALTO,
+            text_color=TEXTO, corner_radius=10, font=(FUENTE, 13),
         )
-        self.combo_plantilla.grid(row=0, column=1, sticky="w", padx=(10, 0))
+        self.combo_plantilla.pack(side="left", padx=(10, 0))
         self.exportar = tk.BooleanVar(value=bool(self.cfg.get("exportar_intro_outro")))
-        tk.Checkbutton(
+        ctk.CTkCheckBox(
             opciones, text="Exportar intro y outro sueltas", variable=self.exportar,
-            bg=PANEL, fg=TEXTO, selectcolor=CAMPO, activebackground=PANEL, activeforeground=TEXTO,
-            font=(FUENTE, 10),
-        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(10, 0))
+            fg_color=ROSA, hover_color=ROSA_OSCURO, border_color=CIAN,
+            checkmark_color="#1a0610", text_color=TEXTO, font=(FUENTE, 13),
+        ).pack(anchor="w", padx=14, pady=(4, 12))
 
-        tk.Label(marco, text="Replays", bg=FONDO, fg=TEXTO, font=(FUENTE, 12, "bold")).pack(anchor="w", pady=(16, 2))
-        tk.Label(
-            marco, text="Arrastra uno o varios .osr aquí, o elígelos.",
-            bg=FONDO, fg=SUAVE, font=(FUENTE, 9),
-        ).pack(anchor="w")
-        lista_caja = self._tarjeta(marco, padx=4, pady=4)
-        lista_caja.pack(fill="both", expand=True, pady=(8, 0))
-        self.lista = tk.Listbox(
-            lista_caja, height=6, bg=CAMPO, fg=TEXTO, selectbackground=ACENTO, selectforeground="#041018",
-            highlightthickness=0, relief="flat", font=(FUENTE, 10), activestyle="none",
+        ctk.CTkLabel(marco, text="Replays", text_color=TEXTO, font=(FUENTE, 16, "bold"), anchor="w").pack(
+            anchor="w", padx=6, pady=(14, 0)
         )
-        self.lista.pack(fill="both", expand=True)
+        ctk.CTkLabel(
+            marco, text="Arrastra uno o varios .osr aquí, o elígelos.",
+            text_color=SUAVE, font=(FUENTE, 12), anchor="w",
+        ).pack(anchor="w", padx=6)
+        self.lista = ListaNeon(marco, alto=150, seleccionable=True)
+        self.lista.pack(fill="both", expand=True, padx=4, pady=(8, 0))
 
-        botones = tk.Frame(marco, bg=FONDO)
+        botones = ctk.CTkFrame(marco, fg_color=FONDO, corner_radius=0)
         botones.pack(fill="x", pady=(12, 0))
         self._boton(botones, "Elegir .osr", self.elegir).pack(side="left")
         self._boton(botones, "Quitar", self.quitar).pack(side="left", padx=(8, 0))
@@ -270,26 +325,26 @@ class Ventana:
         self._boton(botones, "Renderizar", lambda: self.lanzar(False), acento=True).pack(side="right", padx=(0, 8))
         self._boton(botones, "Vista previa", lambda: self.lanzar(True)).pack(side="right", padx=(0, 8))
 
-        progreso = tk.Frame(marco, bg=FONDO)
+        progreso = ctk.CTkFrame(marco, fg_color=FONDO, corner_radius=0)
         progreso.pack(fill="x", pady=(14, 0))
         self.estado = tk.StringVar(value="Listo para renderizar.")
-        tk.Label(progreso, textvariable=self.estado, bg=FONDO, fg=SUAVE, font=(FUENTE, 9)).pack(anchor="w")
-        self.barra = ttk.Progressbar(progreso, maximum=100, mode="determinate")
-        self.barra.pack(fill="x", pady=(6, 0))
-
-        tk.Label(marco, text="Cola", bg=FONDO, fg=TEXTO, font=(FUENTE, 12, "bold")).pack(anchor="w", pady=(14, 4))
-        cola_caja = self._tarjeta(marco, padx=4, pady=4)
-        cola_caja.pack(fill="both", expand=True)
-        self.cola = tk.Listbox(
-            cola_caja, height=5, bg=CAMPO, fg=TEXTO, selectbackground=ACENTO, selectforeground="#041018",
-            highlightthickness=0, relief="flat", font=(FUENTE, 10), activestyle="none",
+        ctk.CTkLabel(progreso, textvariable=self.estado, text_color=SUAVE, font=(FUENTE, 12), anchor="w").pack(anchor="w")
+        self.barra = ctk.CTkProgressBar(
+            progreso, height=12, corner_radius=8, fg_color=CAMPO, progress_color=CIAN, border_width=0,
         )
-        self.cola.pack(fill="both", expand=True)
+        self.barra.pack(fill="x", pady=(6, 0))
+        self.barra.set(0)
+
+        ctk.CTkLabel(marco, text="Cola", text_color=TEXTO, font=(FUENTE, 16, "bold"), anchor="w").pack(
+            anchor="w", padx=6, pady=(14, 4)
+        )
+        self.cola = ListaNeon(marco, alto=120, seleccionable=False)
+        self.cola.pack(fill="both", expand=True, padx=4, pady=(0, 4))
 
     def _armar_config(self, marco):
-        pie = tk.Frame(marco, bg=FONDO)
-        pie.pack(side="bottom", fill="x", pady=(12, 0))
-        casillas = tk.Frame(pie, bg=FONDO)
+        pie = ctk.CTkFrame(marco, fg_color=FONDO, corner_radius=0)
+        pie.pack(side="bottom", fill="x", pady=(12, 4))
+        casillas = ctk.CTkFrame(pie, fg_color=FONDO, corner_radius=0)
         casillas.pack(fill="x", pady=(0, 10))
         self.outro = tk.BooleanVar(value=bool(self.cfg.get("outro", True)))
         self.congelar = tk.BooleanVar(value=bool(self.cfg.get("congelar_inicio")))
@@ -299,69 +354,59 @@ class Ventana:
             ("Congelar el inicio", self.congelar),
             ("Exportar intro y outro sueltas", self.exportar_cfg),
         ):
-            tk.Checkbutton(
-                casillas, text=texto, variable=var, bg=FONDO, fg=TEXTO, selectcolor=PANEL,
-                activebackground=FONDO, activeforeground=TEXTO, font=(FUENTE, 9),
+            ctk.CTkCheckBox(
+                casillas, text=texto, variable=var,
+                fg_color=ROSA, hover_color=ROSA_OSCURO, border_color=CIAN,
+                checkmark_color="#1a0610", text_color=TEXTO, font=(FUENTE, 12),
             ).pack(side="left", padx=(0, 14))
-        self._boton(pie, "Guardar", self.guardar_config, acento=True).pack(side="left")
+        acciones = ctk.CTkFrame(pie, fg_color=FONDO, corner_radius=0)
+        acciones.pack(fill="x")
+        self._boton(acciones, "Guardar", self.guardar_config, acento=True).pack(side="left")
         self.estado_config = tk.StringVar(value="Los cambios se usan al guardar.")
-        tk.Label(pie, textvariable=self.estado_config, bg=FONDO, fg=SUAVE, font=(FUENTE, 9)).pack(
-            side="left", padx=(12, 0)
+        ctk.CTkLabel(
+            acciones, textvariable=self.estado_config, text_color=SUAVE, font=(FUENTE, 12),
+        ).pack(side="left", padx=(12, 0))
+
+        cuerpo = ctk.CTkScrollableFrame(
+            marco, fg_color=FONDO, corner_radius=0,
+            scrollbar_button_color=CIAN_OSCURO, scrollbar_button_hover_color=CIAN,
         )
+        cuerpo.pack(fill="both", expand=True)
 
-        lienzo = tk.Canvas(marco, bg=FONDO, highlightthickness=0)
-        barra = ttk.Scrollbar(marco, orient="vertical", command=lienzo.yview)
-        lienzo.configure(yscrollcommand=barra.set)
-        barra.pack(side="right", fill="y")
-        lienzo.pack(side="left", fill="both", expand=True)
-        cuerpo = tk.Frame(lienzo, bg=FONDO)
-        cuerpo_id = lienzo.create_window((0, 0), window=cuerpo, anchor="nw")
+        ctk.CTkLabel(
+            cuerpo, text="Pega el client id y el client secret de tu aplicación OAuth de osu!.",
+            text_color=SUAVE, font=(FUENTE, 12), anchor="w",
+        ).pack(anchor="w", padx=4)
 
-        def _ajustar(_evento=None):
-            lienzo.configure(scrollregion=lienzo.bbox("all"))
-            lienzo.itemconfigure(cuerpo_id, width=lienzo.winfo_width())
-
-        cuerpo.bind("<Configure>", _ajustar)
-        lienzo.bind("<Configure>", _ajustar)
-        marco = cuerpo
-
-        tk.Label(
-            marco, text="Pega el client id y el client secret de tu aplicación OAuth de osu!.",
-            bg=FONDO, fg=SUAVE, font=(FUENTE, 9),
-        ).pack(anchor="w")
-
-        claves = self._tarjeta(marco)
-        claves.pack(fill="x", pady=(8, 0))
+        claves = self._tarjeta(cuerpo)
+        claves.pack(fill="x", pady=(8, 0), padx=4)
         self.client_id = tk.StringVar(value=str(self.cfg.get("client_id") or ""))
         self.client_secret = tk.StringVar(value=str(self.cfg.get("client_secret") or ""))
         self.mostrar_secret = tk.BooleanVar(value=False)
-        fila_id = tk.Frame(claves, bg=PANEL)
-        fila_id.pack(fill="x")
-        tk.Label(fila_id, text="Client ID", bg=PANEL, fg=TEXTO, font=(FUENTE, 10, "bold"), width=14, anchor="w").pack(side="left")
-        self.entrada_id = tk.Entry(
-            fila_id, textvariable=self.client_id, bg=CAMPO, fg=TEXTO, insertbackground=ACENTO,
-            relief="flat", font=(FUENTE, 11), highlightthickness=1, highlightbackground=ACENTO_OSCURO,
-            highlightcolor=ACENTO,
+        fila_id = ctk.CTkFrame(claves, fg_color=PANEL, corner_radius=0)
+        fila_id.pack(fill="x", padx=14, pady=(12, 0))
+        ctk.CTkLabel(fila_id, text="Client ID", text_color=TEXTO, font=(FUENTE, 13, "bold"), width=120, anchor="w").pack(side="left")
+        self.entrada_id = ctk.CTkEntry(
+            fila_id, textvariable=self.client_id, fg_color=CAMPO, border_color=CIAN_OSCURO,
+            text_color=TEXTO, corner_radius=10, height=36, font=(FUENTE, 13),
         )
-        self.entrada_id.pack(side="left", fill="x", expand=True, ipady=6)
-        fila_secret = tk.Frame(claves, bg=PANEL)
-        fila_secret.pack(fill="x", pady=(10, 0))
-        tk.Label(fila_secret, text="Client Secret", bg=PANEL, fg=TEXTO, font=(FUENTE, 10, "bold"), width=14, anchor="w").pack(side="left")
-        self.entrada_secret = tk.Entry(
-            fila_secret, textvariable=self.client_secret, show="*", bg=CAMPO, fg=TEXTO, insertbackground=ACENTO,
-            relief="flat", font=(FUENTE, 11), highlightthickness=1, highlightbackground=ACENTO_OSCURO,
-            highlightcolor=ACENTO,
+        self.entrada_id.pack(side="left", fill="x", expand=True)
+        fila_secret = ctk.CTkFrame(claves, fg_color=PANEL, corner_radius=0)
+        fila_secret.pack(fill="x", padx=14, pady=(10, 0))
+        ctk.CTkLabel(fila_secret, text="Client Secret", text_color=TEXTO, font=(FUENTE, 13, "bold"), width=120, anchor="w").pack(side="left")
+        self.entrada_secret = ctk.CTkEntry(
+            fila_secret, textvariable=self.client_secret, show="*", fg_color=CAMPO, border_color=CIAN_OSCURO,
+            text_color=TEXTO, corner_radius=10, height=36, font=(FUENTE, 13),
         )
-        self.entrada_secret.pack(side="left", fill="x", expand=True, ipady=6)
-        tk.Checkbutton(
+        self.entrada_secret.pack(side="left", fill="x", expand=True)
+        ctk.CTkCheckBox(
             claves, text="Mostrar el secret", variable=self.mostrar_secret, command=self._ver_secret,
-            bg=PANEL, fg=TEXTO, selectcolor=CAMPO, activebackground=PANEL, activeforeground=TEXTO,
-            font=(FUENTE, 9),
-        ).pack(anchor="w", pady=(8, 0))
+            fg_color=ROSA, hover_color=ROSA_OSCURO, border_color=CIAN,
+            checkmark_color="#1a0610", text_color=TEXTO, font=(FUENTE, 12),
+        ).pack(anchor="w", padx=14, pady=(8, 12))
 
-        resto = self._tarjeta(marco)
-        resto.pack(fill="both", expand=True, pady=(12, 0))
-        resto.columnconfigure(1, weight=1)
+        resto = self._tarjeta(cuerpo)
+        resto.pack(fill="x", pady=(12, 8), padx=4)
         self.danser_dir = tk.StringVar(value=str(self.cfg.get("danser_dir") or ""))
         self.perfil_danser = tk.StringVar(value=str(self.cfg.get("perfil_danser") or ""))
         self.carpeta_videos = tk.StringVar(value=str(self.cfg.get("carpeta_videos") or ""))
@@ -369,19 +414,12 @@ class Ventana:
         self.plantilla_cfg = tk.StringVar(value=nombre_plantilla(self.cfg))
         modo = str(self.cfg.get("codificador") or "auto").strip().lower() or "auto"
         self.codificador = tk.StringVar(value=modo if modo in ("auto", "cpu") else "auto")
-        self._fila_ruta(resto, 0, "Carpeta de danser", self.danser_dir, "Vacío = danser/ del proyecto")
-        self._fila_texto(resto, 1, "Perfil de danser", self.perfil_danser, "Vacío = default")
-        self._fila_ruta(resto, 2, "Videos de danser", self.carpeta_videos, "Vacío = carpeta videos de danser")
-        self._fila_ruta(resto, 3, "Carpeta de salida", self.carpeta_salida, "Vacío = videos/ del proyecto")
-        tk.Label(resto, text="Plantilla", bg=PANEL, fg=TEXTO, font=(FUENTE, 10)).grid(row=4, column=0, sticky="w", pady=(10, 0))
-        self.combo_plantilla_cfg = ttk.Combobox(
-            resto, textvariable=self.plantilla_cfg, values=self._plantillas(), state="readonly", width=22
-        )
-        self.combo_plantilla_cfg.grid(row=4, column=1, sticky="w", padx=(10, 0), pady=(10, 0))
-        tk.Label(resto, text="Codificador", bg=PANEL, fg=TEXTO, font=(FUENTE, 10)).grid(row=5, column=0, sticky="w", pady=(10, 0))
-        ttk.Combobox(
-            resto, textvariable=self.codificador, values=("auto", "cpu"), state="readonly", width=22
-        ).grid(row=5, column=1, sticky="w", padx=(10, 0), pady=(10, 0))
+        self._fila_ruta(resto, "Carpeta de danser", self.danser_dir, "Vacío = danser/ del proyecto")
+        self._fila_texto(resto, "Perfil de danser", self.perfil_danser, "Vacío = default")
+        self._fila_ruta(resto, "Videos de danser", self.carpeta_videos, "Vacío = carpeta videos de danser")
+        self._fila_ruta(resto, "Carpeta de salida", self.carpeta_salida, "Vacío = videos/ del proyecto")
+        self._fila_combo(resto, "Plantilla", self.plantilla_cfg, self._plantillas())
+        self._fila_combo(resto, "Codificador", self.codificador, ("auto", "cpu"))
 
     def _plantillas(self):
         plantillas = listar_plantillas()
@@ -390,25 +428,33 @@ class Ventana:
             plantillas = [actual] + plantillas
         return plantillas
 
-    def _fila_texto(self, padre, fila, etiqueta, variable, ayuda):
-        tk.Label(padre, text=etiqueta, bg=PANEL, fg=TEXTO, font=(FUENTE, 10)).grid(
-            row=fila, column=0, sticky="w", pady=(10, 0)
-        )
-        tk.Entry(
-            padre, textvariable=variable, bg=CAMPO, fg=TEXTO, insertbackground=ACENTO,
-            relief="flat", font=(FUENTE, 10), highlightthickness=1, highlightbackground=ACENTO_OSCURO,
-            highlightcolor=ACENTO,
-        ).grid(row=fila, column=1, sticky="ew", padx=(10, 0), pady=(10, 0), ipady=4)
-        padre.columnconfigure(1, weight=1)
-        tk.Label(padre, text=ayuda, bg=PANEL, fg=SUAVE, font=(FUENTE, 8)).grid(
-            row=fila, column=2, sticky="w", padx=(8, 0), pady=(10, 0)
-        )
+    def _fila_texto(self, padre, etiqueta, variable, ayuda):
+        fila = ctk.CTkFrame(padre, fg_color=PANEL, corner_radius=0)
+        fila.pack(fill="x", padx=14, pady=(10, 0))
+        ctk.CTkLabel(fila, text=etiqueta, text_color=TEXTO, font=(FUENTE, 13), width=140, anchor="w").pack(side="left")
+        ctk.CTkEntry(
+            fila, textvariable=variable, fg_color=CAMPO, border_color=CIAN_OSCURO,
+            text_color=TEXTO, corner_radius=10, height=34, font=(FUENTE, 12),
+        ).pack(side="left", fill="x", expand=True, padx=(8, 8))
+        ctk.CTkLabel(fila, text=ayuda, text_color=SUAVE, font=(FUENTE, 11)).pack(side="left")
+        return fila
 
-    def _fila_ruta(self, padre, fila, etiqueta, variable, ayuda):
-        self._fila_texto(padre, fila, etiqueta, variable, ayuda)
-        self._boton(padre, "Elegir", lambda v=variable: self._elegir_carpeta(v)).grid(
-            row=fila, column=3, sticky="w", padx=(8, 0), pady=(10, 0)
-        )
+    def _fila_ruta(self, padre, etiqueta, variable, ayuda):
+        fila = self._fila_texto(padre, etiqueta, variable, ayuda)
+        self._boton(fila, "Elegir", lambda v=variable: self._elegir_carpeta(v)).pack(side="left", padx=(8, 0))
+
+    def _fila_combo(self, padre, etiqueta, variable, valores):
+        fila = ctk.CTkFrame(padre, fg_color=PANEL, corner_radius=0)
+        fila.pack(fill="x", padx=14, pady=(10, 0))
+        ctk.CTkLabel(fila, text=etiqueta, text_color=TEXTO, font=(FUENTE, 13), width=140, anchor="w").pack(side="left")
+        ctk.CTkComboBox(
+            fila, variable=variable, values=list(valores), state="readonly", width=180,
+            fg_color=CAMPO, border_color=CIAN_OSCURO, button_color=CIAN_OSCURO,
+            button_hover_color=CIAN, dropdown_fg_color=PANEL, dropdown_hover_color=PANEL_ALTO,
+            text_color=TEXTO, corner_radius=10, font=(FUENTE, 13),
+        ).pack(side="left", padx=(8, 0))
+        if etiqueta == "Codificador":
+            fila.pack_configure(pady=(10, 14))
 
     def _elegir_carpeta(self, variable):
         ruta = filedialog.askdirectory(title="Elige una carpeta", initialdir=str(RAIZ))
@@ -441,47 +487,18 @@ class Ventana:
         self.exportar.set(bool(self.cfg.get("exportar_intro_outro")))
         self.estado_config.set("Configuración guardada.")
 
-    def _sincronizar_config(self):
-        self.cfg = cargar_config(permitir_falta=True)
-        self.client_id.set(str(self.cfg.get("client_id") or ""))
-        self.client_secret.set(str(self.cfg.get("client_secret") or ""))
-        self.danser_dir.set(str(self.cfg.get("danser_dir") or ""))
-        self.perfil_danser.set(str(self.cfg.get("perfil_danser") or ""))
-        self.carpeta_videos.set(str(self.cfg.get("carpeta_videos") or ""))
-        self.carpeta_salida.set(str(self.cfg.get("carpeta_salida") or ""))
-        self.plantilla_cfg.set(nombre_plantilla(self.cfg))
-        modo = str(self.cfg.get("codificador") or "auto").strip().lower() or "auto"
-        self.codificador.set(modo if modo in ("auto", "cpu") else "auto")
-        self.outro.set(bool(self.cfg.get("outro", True)))
-        self.congelar.set(bool(self.cfg.get("congelar_inicio")))
-        self.exportar_cfg.set(bool(self.cfg.get("exportar_intro_outro")))
-
     def _boton(self, padre, texto, comando, acento=False, peligro=False):
         if acento:
-            fondo, hover, color = ACENTO, BRILLO, "#041018"
+            fondo, hover, color = ROSA, ROSA_OSCURO, "#1a0610"
         elif peligro:
             fondo, hover, color = PELIGRO, "#ff7b87", TEXTO
         else:
-            fondo, hover, color = PANEL_ALTO, "#1a3148", TEXTO
-        boton = tk.Button(
-            padre, text=texto, command=comando, bg=fondo, fg=color,
-            activebackground=hover, activeforeground=color,
-            relief="flat", padx=14, pady=6, font=(FUENTE, 10, "bold"), cursor="hand2",
-            highlightthickness=1, highlightbackground=ACENTO if acento else ACENTO_OSCURO,
-            disabledforeground="#6d7c8c",
+            fondo, hover, color = PANEL_ALTO, "#1c3148", TEXTO
+        return ctk.CTkButton(
+            padre, text=texto, command=comando, fg_color=fondo, hover_color=hover,
+            text_color=color, corner_radius=12, height=36, font=(FUENTE, 13, "bold"),
+            border_width=1, border_color=CIAN if acento else CIAN_OSCURO,
         )
-
-        def _entrar(_evento, b=boton, h=hover):
-            if str(b["state"]) != "disabled":
-                b.configure(bg=h)
-
-        def _salir(_evento, b=boton, f=fondo):
-            if str(b["state"]) != "disabled":
-                b.configure(bg=f)
-
-        boton.bind("<Enter>", _entrar)
-        boton.bind("<Leave>", _salir)
-        return boton
 
     def agregar(self, rutas):
         for ruta in rutas:
@@ -492,6 +509,7 @@ class Ventana:
             if texto not in self.replays:
                 self.replays.append(texto)
                 self.lista.insert("end", path.name)
+        self.raiz.after(50, lambda: _activar_arrastre(self.raiz, self.agregar))
 
     def elegir(self):
         rutas = filedialog.askopenfilenames(
@@ -516,7 +534,7 @@ class Ventana:
         try:
             actual = cargar_config(permitir_falta=True)
             if not str(actual.get("client_id") or "").strip() or not str(actual.get("client_secret") or "").strip():
-                self.pestanas.select(self.tab_config)
+                self.pestanas.set("Configuración")
                 raise SystemExit("Falta client id o client secret. Pégalos en Configuración y pulsa Guardar.")
             self.cfg = guardar_opciones(self.plantilla.get(), self.exportar.get())
         except SystemExit as e:
@@ -524,7 +542,7 @@ class Ventana:
             return
         self.ocupado = True
         self.boton_cancelar.configure(state="normal")
-        self.barra["value"] = 0
+        self.barra.set(0)
         self.estado.set("Preparando...")
         control.reiniciar()
         control.al_avanzar(self._progreso_hilo)
@@ -546,7 +564,7 @@ class Ventana:
     def _mostrar_progreso(self, valor, texto):
         if not self.ocupado:
             return
-        self.barra["value"] = round(valor * 100)
+        self.barra.set(max(0, min(1, valor)))
         if texto:
             self.estado.set(texto)
 

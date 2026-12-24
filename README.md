@@ -20,7 +20,7 @@ Abre `render.bat`, pega tus datos de osu! en **Configuración** y renderiza desd
 - [danser](https://github.com/Wieku/danser-go/releases)
 - Una aplicación OAuth de osu!
 
-`instalar.bat` instala los paquetes de Python y el Chromium de Playwright.
+`instalar.bat` instala los paquetes de Python, CustomTkinter para la ventana y el Chromium de Playwright.
 
 ## Primer uso
 
@@ -33,7 +33,7 @@ Abre `render.bat`, pega tus datos de osu! en **Configuración** y renderiza desd
 2. Haz doble clic en `instalar.bat` y espera a que termine.
 3. Descarga danser y copia su contenido dentro de `danser/`. Tiene que existir `danser/danser-cli.exe`.
 4. En [osu.ppy.sh](https://osu.ppy.sh) entra en **Ajustes > OAuth > Nueva aplicación OAuth**. Crea la aplicación. La URL de callback puede quedar vacía.
-5. Haz doble clic en `render.bat`. Se abre la ventana, sin consola.
+5. Haz doble clic en `render.bat`. Se abre la ventana moderna, sin consola. Si falta CustomTkinter, vuelve a ejecutar `instalar.bat`.
 6. Ve a **Configuración**, pega el **Client ID** y el **Client Secret**, y pulsa **Guardar**.
 7. Vuelve a **Render**, elige o arrastra un `.osr` y pulsa **Renderizar**.
 
@@ -102,7 +102,7 @@ Si en la cola hay varios `.osr`, cada uno se procesa aunque otro falle.
 
 ## Problemas comunes
 
-**La ventana no abre.** Comprueba que Python 3 está instalado y que `instalar.bat` terminó bien. Luego vuelve a abrir `render.bat`.
+**La ventana no abre.** Comprueba que Python 3 está instalado y que `instalar.bat` terminó bien, incluido CustomTkinter. Luego vuelve a abrir `render.bat`.
 
 **Pide client id o client secret.** Entra en **Configuración**, pégalos y pulsa **Guardar**. Sin esos dos datos no se puede consultar la API de osu!.
 

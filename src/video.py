@@ -113,10 +113,22 @@ def _args_formato(v):
     return args
 
 
+def _args_audio(hay_audio, congelar=False):
+    """Audio AAC para Twitter y Discord móvil. Si no hay pista, el MP4 sale sin audio."""
+    if not hay_audio:
+        return ["-an"]
+    args = ["-map", "1:a:0"]
+    if congelar:
+        args += ["-af", f"adelay={int(DURACION * 1000)}:all=1"]
+    return args + ["-c:a", "aac", "-b:a", "192k", "-ac", "2", "-ar", "48000"]
+
+
 def _unir_por_segmentos(ffmpeg, ffprobe, video, v, largo, ancho, alto, hay_audio, intro_dir, outro_dir, salida, cfg, tmp):
     """Recodifica solo intro y outro (en keyframes) y copia el centro intacto (-c copy)."""
     codec = v.get("codec_name")
-    if codec not in ("h264", "hevc") or v.get("pix_fmt") != "yuv420p":
+    # El centro se copia tal cual: solo sirve si danser ya entregó H.264.
+    # HEVC u otro codec se recodifica entero a H.264 en el camino de respaldo.
+    if codec != "h264" or v.get("pix_fmt") != "yuv420p":
         return False
     congelar = bool(cfg.get("congelar_inicio"))
     kfs = leer_keyframes(ffprobe, video)
@@ -128,7 +140,7 @@ def _unir_por_segmentos(ffmpeg, ffprobe, video, v, largo, ancho, alto, hay_audio
         return False
 
     modo = str(cfg.get("codificador") or "auto").lower()
-    enc = elegir_codificador(ffmpeg, codec, v.get("profile"), modo)
+    enc = elegir_codificador(ffmpeg, "h264", None, modo)
     fmt = _args_formato(v)
     tag = v.get("codec_tag_string")
     tag_copy = ["-tag:v", tag] if tag and tag not in ("[0][0][0][0]", "unknown") else []
@@ -175,9 +187,7 @@ def _unir_por_segmentos(ffmpeg, ffprobe, video, v, largo, ancho, alto, hay_audio
 
     lista = tmp / "concat.txt"
     lista.write_text("\n".join(f"file '{p.as_posix()}'" for p in partes), encoding="utf-8")
-    audio = ["-map", "1:a?", "-c:a", "copy"]
-    if congelar and hay_audio:
-        audio = ["-map", "1:a", "-af", f"adelay={int(DURACION * 1000)}:all=1", "-c:a", "aac", "-b:a", "256k"]
+    audio = _args_audio(hay_audio, congelar)
     subprocess.run(
         [
             ffmpeg, "-y", "-v", "error", "-stats", "-f", "concat", "-safe", "0", "-i", str(lista),
@@ -209,15 +219,17 @@ def _unir_por_segmentos(ffmpeg, ffprobe, video, v, largo, ancho, alto, hay_audio
 
 
 def _codificar_secuencia(ffmpeg, carpeta_png, salida, ancho, alto, cfg):
-    """Codifica una secuencia PNG (intro o outro) a MP4 suelto, sin audio."""
+    """Codifica una secuencia PNG (intro o outro) a MP4 H.264 con audio AAC en silencio."""
     modo = str(cfg.get("codificador") or "auto").lower()
     enc = elegir_codificador(ffmpeg, "h264", None, modo)
     subprocess.run(
         [
             ffmpeg, "-y", "-v", "error",
             "-framerate", str(FPS), "-i", str(carpeta_png / "%04d.png"),
+            "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
             "-vf", f"scale={ancho}:{alto},format=yuv420p",
-            *enc, "-an", "-movflags", "+faststart", str(salida),
+            "-map", "0:v:0", "-map", "1:a:0",
+            *enc, "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(salida),
         ],
         check=True,
     )
@@ -264,11 +276,11 @@ def aplicar_overlays(video, info, salida, cfg, clips=None):
         except Exception as e:
             print(f"  AVISO: unión rápida no disponible ({e}). Recodificando video completo...")
 
-        base, audio = "[0:v]null[b]", ["-map", "0:a?", "-c:a", "copy"]
+        base, audio = "[0:v]null[b]", (["-map", "0:a:0", "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-ar", "48000"] if hay_audio else ["-an"])
         if cfg.get("congelar_inicio"):
             base = f"[0:v]tpad=start_duration={DURACION}:start_mode=clone[b]"
             if hay_audio:
-                audio = ["-map", "0:a", "-af", f"adelay={int(DURACION * 1000)}:all=1", "-c:a", "aac", "-b:a", "256k"]
+                audio = ["-map", "0:a:0", "-af", f"adelay={int(DURACION * 1000)}:all=1", "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-ar", "48000"]
         filtro = f"{base};[1:v]scale={ancho}:{alto}[i];[b][i]overlay=eof_action=pass"
         entradas = ["-framerate", str(FPS), "-i", str(tmp_path / "%04d.png")]
         if fin:

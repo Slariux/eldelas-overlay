@@ -20,7 +20,8 @@ Este repositorio contiene el código, las plantillas y un ejemplo de configuraci
 - Usa la plantilla de diseño `neon` por defecto. Se puede elegir otra con `plantilla`.
 - Puede congelar el primer fotograma del gameplay mientras dura la intro (`congelar_inicio`).
 - Codifica con GPU NVIDIA, AMD o Intel cuando está disponible, y usa CPU si no (`codificador`).
-- Une intro, gameplay y outro recodificando solo los extremos cuando el video lo permite, para no recodificar el centro.
+- El video final, y la intro y la outro sueltas, salen en MP4 con H.264, yuv420p, audio AAC e índice al inicio (`faststart`), para poder reproducirlos en Twitter y en Discord móvil.
+- Une intro, gameplay y outro recodificando solo los extremos cuando danser ya entregó H.264. Si el video de danser viene en HEVC u otro formato, recodifica el resultado completo a H.264.
 - Guarda cada render en una carpeta con el nombre del `.osr`, dentro de `videos/` o de `carpeta_salida`. Si esa carpeta ya tiene un video, el siguiente render va a una carpeta nueva con sufijo `(2)`, `(3)`, etc.
 - Con `exportar_intro_outro` activado, además del video completo genera `intro.mp4` y `outro.mp4` sueltos, listos para usar al editar.
 - Acepta uno o varios `.osr` en la misma ejecución.
@@ -37,7 +38,7 @@ Así se ven la intro y la outro de `neon`. GitHub muestra el GIF y el fotograma;
 
 ![Fotograma de la intro neon](ejemplos/neon/intro.png)
 
-[Ver el video de la intro](ejemplos/neon/intro.mp4)
+[Ver el video de la intro](ejemplos/neon/intro.mp4) (MP4, H.264 + AAC)
 
 ### Outro
 
@@ -45,7 +46,7 @@ Así se ven la intro y la outro de `neon`. GitHub muestra el GIF y el fotograma;
 
 ![Fotograma de la outro neon](ejemplos/neon/outro.png)
 
-[Ver el video de la outro](ejemplos/neon/outro.mp4)
+[Ver el video de la outro](ejemplos/neon/outro.mp4) (MP4, H.264 + AAC)
 
 ## Requisitos
 
@@ -138,7 +139,7 @@ Si configuras `carpeta_salida`, esa ruta es la carpeta padre y dentro se crea la
 | `outro` | `true` | Añade la pantalla de resultados animada al final |
 | `exportar_intro_outro` | `false` | Además del video completo, genera `intro.mp4` y `outro.mp4` sueltos en la misma carpeta de ese render |
 | `plantilla` | `"neon"` | Nombre de la carpeta en `templates/` con el diseño de la intro y la outro. Si falta la clave, se usa `neon` |
-| `codificador` | `"auto"` | `"auto"` (prioriza GPU NVIDIA/AMD/Intel con respaldo CPU) o `"cpu"` |
+| `codificador` | `"auto"` | `"auto"` (prioriza GPU NVIDIA/AMD/Intel con respaldo CPU) o `"cpu"`. La salida es siempre H.264 |
 
 La plantilla actual es `neon`: sus archivos están en `templates/neon/intro.html` y `templates/neon/outro.html`. Para ajustar colores, tipografía o tiempos de ese diseño, edita esos dos archivos.
 

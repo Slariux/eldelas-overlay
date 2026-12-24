@@ -72,7 +72,7 @@ async function init(d){
   const rEdge=t.length===2?m.width-20+ctx.measureText(t[1]).actualBoundingBoxRight:m.actualBoundingBoxRight;
   const dx=wT/2-(-m.actualBoundingBoxLeft+rEdge)/2;
   const dy=(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2-(m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2;
-  sp.style.transform=`translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)`;
+  sp.style.transform=`translate(${Math.round(dx)}px,${Math.round(dy)}px)`;
 }
 // Segundos: fondo 0, círculo 0.1, laterales 0.7, rango 1.6, se mantiene hasta 5
 function render(t){
@@ -81,7 +81,8 @@ function render(t){
   st.setProperty('--giro',(t*75).toFixed(1)+'deg');
   $('fondo').style.opacity=sale(t/.4);
   const p=expo((t-.1)/.85);
-  $('circulo').style.transform=`translateY(${640*(1-p)}px) scale(${.6+.4*p})`;
+  // Al terminar la entrada se quita el transform: scale(1)/translate(0) deja el rank en subpíxeles.
+  $('circulo').style.transform=p>=1?'none':`translateY(${640*(1-p)}px) scale(${.6+.4*p})`;
   document.querySelectorAll('[data-d]').forEach(e=>{
     const d=+e.dataset.d, q=expo((t-d)/.7), dir=+e.dataset.x;
     e.style.opacity=lim((t-d)/.25); e.style.transform=`translate(${dir*260*(1-q)}px,${dir?0:30*(1-q)}px)`;
@@ -89,7 +90,7 @@ function render(t){
   const n=sale((t-.9)/1.2);
   document.querySelectorAll('[data-n]').forEach(e=>e.textContent=num(e.dataset.n*n));
   const g=sale((t-1.6)/.6);
-  $('grado').style.opacity=g; $('grado').style.transform=`scale(${1.5-.5*g})`;
+  $('grado').style.opacity=g; $('grado').style.transform=g>=1?'none':`scale(${1.5-.5*g})`;
   $('tinte').style.opacity=g;
 }
 </script>

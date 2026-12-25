@@ -1,10 +1,12 @@
 """Integración con danser: autodetección, render, estrellas/PP y curva de dificultad."""
+import ctypes
 import json
 import re
 import shutil
 import struct
 import subprocess
 import time
+from ctypes import wintypes
 from pathlib import Path
 
 from .replay import normalizar_grado
@@ -92,14 +94,13 @@ def construir_resumen_final(info, log):
         except (TypeError, ValueError):
             fila = None
     if not fila:  # respaldo aproximado
-        f.update(
-            pp=0,
-            grado=(
-                "SS" if f["acc"] == 100 else
-                "S" if f["acc"] >= 95 and not f["miss"] else
-                "A" if f["acc"] >= 90 else
-                "B" if f["acc"] >= 80 else "C"
-            ),
+        if f.get("pp") is None:
+            f["pp"] = 0
+        f["grado"] = (
+            "SS" if f["acc"] == 100 else
+            "S" if f["acc"] >= 95 and not f["miss"] else
+            "A" if f["acc"] >= 90 else
+            "B" if f["acc"] >= 80 else "C"
         )
     otras = [x for x in info["top"] if x["mapa_id"] != mapa.get("id")]
     pos = sum(x["pp"] > f["pp"] for x in otras)
@@ -121,6 +122,166 @@ def construir_resumen_final(info, log):
         fondo=mapa.get("fondo"),
     )
     return f
+
+
+def _pp_de_tabla(log):
+    filas = ([c.strip() for c in re.split(r"[\u2502\u2503|]", l)][1:-1] for l in log.splitlines())
+    fila = next((c for c in filas if len(c) == 13 and c[0].isdigit()), None)
+    if not fila:
+        return None
+    try:
+        return float(fila[12])
+    except (TypeError, ValueError):
+        return None
+
+
+def pp_replay_oculto(replay, cfg):
+    """Reproduce el replay en un escritorio oculto, sin video, y lee el PP de danser."""
+    from . import control
+
+    if not hasattr(ctypes, "windll"):
+        raise RuntimeError("el cálculo oculto de pp solo está en Windows")
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    nombre_escritorio = f"eldelas_pp_{int(time.time() * 1000)}"
+    escritorio = user32.CreateDesktopW(nombre_escritorio, None, None, 0, 0x10000000, None)
+    if not escritorio:
+        raise RuntimeError("no pude crear un escritorio oculto para danser")
+
+    class SECURITY_ATTRIBUTES(ctypes.Structure):
+        _fields_ = [
+            ("nLength", wintypes.DWORD),
+            ("lpSecurityDescriptor", wintypes.LPVOID),
+            ("bInheritHandle", wintypes.BOOL),
+        ]
+
+    class STARTUPINFO(ctypes.Structure):
+        _fields_ = [
+            ("cb", wintypes.DWORD), ("lpReserved", wintypes.LPWSTR), ("lpDesktop", wintypes.LPWSTR),
+            ("lpTitle", wintypes.LPWSTR), ("dwX", wintypes.DWORD), ("dwY", wintypes.DWORD),
+            ("dwXSize", wintypes.DWORD), ("dwYSize", wintypes.DWORD), ("dwXCountChars", wintypes.DWORD),
+            ("dwYCountChars", wintypes.DWORD), ("dwFillAttribute", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+            ("wShowWindow", wintypes.WORD), ("cbReserved2", wintypes.WORD),
+            ("lpReserved2", ctypes.POINTER(wintypes.BYTE)),
+            ("hStdInput", wintypes.HANDLE), ("hStdOutput", wintypes.HANDLE), ("hStdError", wintypes.HANDLE),
+        ]
+
+    class PROCESS_INFORMATION(ctypes.Structure):
+        _fields_ = [
+            ("hProcess", wintypes.HANDLE), ("hThread", wintypes.HANDLE),
+            ("dwProcessId", wintypes.DWORD), ("dwThreadId", wintypes.DWORD),
+        ]
+
+    sa = SECURITY_ATTRIBUTES()
+    sa.nLength = ctypes.sizeof(SECURITY_ATTRIBUTES)
+    sa.bInheritHandle = True
+    lectura = wintypes.HANDLE()
+    escritura = wintypes.HANDLE()
+    if not kernel32.CreatePipe(ctypes.byref(lectura), ctypes.byref(escritura), ctypes.byref(sa), 0):
+        user32.CloseDesktop(escritorio)
+        raise RuntimeError("no pude abrir la salida oculta de danser")
+    kernel32.SetHandleInformation(lectura, 1, 0)
+
+    base = Path(cfg["danser_dir"])
+    exe = buscar_programa(cfg, "danser-cli")
+    orden = f"\"{exe}\" -replay=\"{replay}\" -skip -nodbcheck -noupdatecheck"
+    inicio = STARTUPINFO()
+    inicio.cb = ctypes.sizeof(STARTUPINFO)
+    inicio.lpDesktop = nombre_escritorio
+    inicio.dwFlags = 0x00000100 | 0x00000001
+    inicio.wShowWindow = 0
+    inicio.hStdOutput = escritura
+    inicio.hStdError = escritura
+    proceso = PROCESS_INFORMATION()
+    creado = kernel32.CreateProcessW(
+        None, ctypes.c_wchar_p(orden), None, None, True, control.SIN_VENTANA,
+        None, str(base), ctypes.byref(inicio), ctypes.byref(proceso),
+    )
+    kernel32.CloseHandle(escritura)
+    if not creado:
+        kernel32.CloseHandle(lectura)
+        user32.CloseDesktop(escritorio)
+        raise RuntimeError("no pude arrancar danser oculto")
+
+    vigilado = _ProcesoOculto(proceso.hProcess, proceso.dwProcessId)
+    control.registrar(vigilado)
+    trozos = []
+    buf = ctypes.create_string_buffer(4096)
+    leidos = wintypes.DWORD()
+    disponibles = wintypes.DWORD()
+    pp = None
+    limite = time.time() + 180
+    try:
+        while True:
+            control.comprobar()
+            if _ventana_danser_visible(proceso.dwProcessId):
+                raise RuntimeError("danser abrió una ventana visible")
+            kernel32.PeekNamedPipe(lectura, None, 0, None, ctypes.byref(disponibles), None)
+            if disponibles.value:
+                kernel32.ReadFile(lectura, buf, 4096, ctypes.byref(leidos), None)
+                trozos.append(buf.raw[:leidos.value])
+                pp = _pp_de_tabla(b"".join(trozos).decode("utf-8", "replace"))
+                if pp is not None:
+                    break
+            elif kernel32.WaitForSingleObject(proceso.hProcess, 50) != 258:
+                while True:
+                    kernel32.PeekNamedPipe(lectura, None, 0, None, ctypes.byref(disponibles), None)
+                    if not disponibles.value:
+                        break
+                    kernel32.ReadFile(lectura, buf, 4096, ctypes.byref(leidos), None)
+                    trozos.append(buf.raw[:leidos.value])
+                pp = _pp_de_tabla(b"".join(trozos).decode("utf-8", "replace"))
+                break
+            if time.time() > limite:
+                raise RuntimeError("danser no devolvió el pp a tiempo")
+    finally:
+        kernel32.TerminateProcess(proceso.hProcess, 1)
+        kernel32.WaitForSingleObject(proceso.hProcess, 5000)
+        control.olvidar(vigilado)
+        kernel32.CloseHandle(lectura)
+        kernel32.CloseHandle(proceso.hProcess)
+        kernel32.CloseHandle(proceso.hThread)
+        user32.CloseDesktop(escritorio)
+    if pp is None:
+        raise RuntimeError("danser no dejó el pp del replay")
+    return pp
+
+
+class _ProcesoOculto:
+    """Adaptador mínimo para que cancelar pueda matar danser oculto."""
+
+    def __init__(self, handle, pid):
+        self._handle = handle
+        self.pid = pid
+
+    def poll(self):
+        codigo = wintypes.DWORD()
+        ctypes.windll.kernel32.GetExitCodeProcess(self._handle, ctypes.byref(codigo))
+        return None if codigo.value == 259 else codigo.value
+
+    def terminate(self):
+        ctypes.windll.kernel32.TerminateProcess(self._handle, 1)
+
+    def kill(self):
+        self.terminate()
+
+
+def _ventana_danser_visible(pid):
+    user32 = ctypes.windll.user32
+    visto = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+    def _mirar(hwnd, _lp):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        otro = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(otro))
+        if otro.value == pid:
+            visto.append(hwnd)
+        return True
+
+    user32.EnumWindows(_mirar, 0)
+    return bool(visto)
 
 
 def capturar_curva(replay, cfg, mapa):

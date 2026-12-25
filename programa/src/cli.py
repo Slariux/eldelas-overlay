@@ -8,9 +8,13 @@ import time
 from pathlib import Path
 
 from . import control
-from .danser import buscar_danser, buscar_programa, capturar_curva, construir_resumen_final, ejecutar, extraer_estrellas
-from .osu_api import crear_sesion, obtener_datos
+from .danser import (
+    buscar_danser, buscar_programa, capturar_curva, construir_resumen_final, ejecutar,
+    extraer_estrellas, pp_replay_oculto,
+)
+from .osu_api import crear_sesion, obtener_datos, pp_publicado
 from .overlay import OUTRO, carpeta_plantilla, nombre_plantilla
+from .replay import leer_replay
 from .video import aplicar_overlays, exportar_vista_previa
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
@@ -419,6 +423,23 @@ def procesar_replay(replay, cfg, sesion=None):
     return carpeta
 
 
+def _pp_vista_previa(replay, cfg, sesion, info):
+    """PP real de la vista previa: primero el score publicado, si no danser oculto."""
+    _md5, nombre, mods, play = leer_replay(replay)
+    try:
+        publicado = pp_publicado(sesion, nombre, info["mapa"].get("id"), play, mods)
+    except Exception as e:
+        print(f"AVISO: no pude leer el pp publicado ({e}).")
+        publicado = None
+    if publicado is not None:
+        print(f"PP publicado: {publicado:.3f}")
+        return publicado
+    print("El score no está publicado. Calculo el pp con danser, sin ventana y sin video.")
+    local = dict(cfg)
+    local["danser_dir"] = buscar_danser(local, RAIZ)
+    return pp_replay_oculto(replay, local)
+
+
 def generar_vista_previa(replay, cfg, sesion=None):
     """Genera intro y outro del replay sin renderizar la partida con danser."""
     replay = Path(replay).resolve()
@@ -430,7 +451,9 @@ def generar_vista_previa(replay, cfg, sesion=None):
     print(f"\n== Vista previa: {replay.name}\nBuscando datos en osu!...")
     control.etapa(0.02, 0.10, "Buscando datos en osu!")
     info = obtener_datos(replay, cfg, sesion)
-    control.etapa(0.12, 0.86, "Dibujando la vista previa")
+    control.etapa(0.12, 0.08, "Calculando el pp")
+    info["play"]["pp"] = _pp_vista_previa(replay, cfg, sesion, info)
+    control.etapa(0.20, 0.78, "Dibujando la vista previa")
     info["final"] = construir_resumen_final(info, "")
     base_video = nombre_seguro(
         f"{info['mapa']['artista']} - {info['mapa']['titulo']} [{info['mapa']['dificultad']}]",

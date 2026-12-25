@@ -12,7 +12,7 @@ from pathlib import Path
 
 import requests
 
-from .replay import ajustar_dificultad, leer_replay, normalizar_grado, texto_mods, tiempo_relativo
+from .replay import ajustar_dificultad, leer_replay, normalizar_grado, siglas_mods, texto_mods, tiempo_relativo
 
 API = "https://osu.ppy.sh/api/v2"
 # .osz oficial: API (OAuth) y web. El .osu suelto sí es público, pero danser necesita el pack.
@@ -189,6 +189,46 @@ def _avatar_sin_perfil():
         "</svg>"
     )
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+
+
+def _mods_score(raw):
+    siglas = set()
+    for m in raw or []:
+        acronimo = m if isinstance(m, str) else (m or {}).get("acronym")
+        if acronimo and acronimo != "CL":
+            siglas.add(acronimo)
+    return siglas
+
+
+def pp_publicado(sesion, nombre, mapa_id, play, mods):
+    """PP oficial de osu! si este mismo score ya está publicado. Si no, None."""
+    if not sesion or not nombre or not mapa_id:
+        return None
+    resp_u = _pedir(
+        sesion, "GET", f"{API}/users/{requests.utils.quote(nombre)}/osu",
+        params={"key": "username"}, timeout=30,
+    )
+    if not resp_u.ok:
+        return None
+    uid = (resp_u.json() or {}).get("id")
+    if not uid:
+        return None
+    resp = _pedir(
+        sesion, "GET", f"{API}/beatmaps/{mapa_id}/scores/users/{uid}/all", timeout=30,
+    )
+    if not resp.ok:
+        return None
+    wanted = set(siglas_mods(mods))
+    for x in (resp.json() or {}).get("scores") or []:
+        score = x.get("classic_total_score") or x.get("score") or x.get("total_score")
+        if score != play.get("score") or x.get("max_combo") != play.get("combo"):
+            continue
+        if _mods_score(x.get("mods")) != wanted:
+            continue
+        if x.get("pp") is None:
+            continue
+        return float(x["pp"])
+    return None
 
 
 def obtener_datos(replay, cfg, sesion=None):

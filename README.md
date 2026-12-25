@@ -8,7 +8,7 @@
 
 Convierte un replay de **osu!standard** (`.osr`) en un video con **intro** y **outro** animadas.
 
-Abre `render.bat`, pega tus datos de osu! en **Configuración** y renderiza desde **Render**. Los videos quedan en `videos/`.
+Abre `render.bat`, pon el client id y el client secret de tu aplicación de osu! en **Configuración** y renderiza desde **Render**. Los videos quedan en `videos/`.
 
 **danser no viene incluido.** Cada persona lo descarga aparte.
 
